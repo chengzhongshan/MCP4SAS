@@ -25,6 +25,10 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: MCP4SAS_Use_Python/requirements.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install the Python runtime dependencies
         run: python -m pip install -r MCP4SAS_Use_Python/requirements.txt
       - name: Verify SDK and SASPy imports
