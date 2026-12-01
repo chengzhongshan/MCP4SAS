@@ -9,6 +9,7 @@ use Test::More;
 use File::Temp qw(tempdir);
 use File::Spec;
 use JSON::PP qw(encode_json);
+use Encode qw(encode_utf8);
 
 my %persistent_home=(persistent=>1, session_id=>'mc', profile=>'winlocal',cfgfile=>'config.py');
 my $stable=SAS_Local_Home::default_home(%persistent_home,output_dir=>'SAS_Output_RandID_1');
@@ -136,4 +137,27 @@ close $fh;
 my @args=map {SAS_ODA_Runner::_normalize_local_path_for_python($_,$python)}
   ($script,$dir,File::Spec->catfile($Bin,'..','install','sascfg_linux_local.py'));
 is(system({$python} $python,@args),0,'Python session setup rejects remote/missing paths and Linux profile selects STDIO');
+{
+    my $html_dir = tempdir(CLEANUP => 1);
+    my $expected = '<html><meta charset="utf-8"><body>'
+        . ('SAS ' x 25) . chr(0x03b2) . '</body></html>';
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = 0;
+    local $ENV{SAS_LOCAL_MACRO_DIR} = '';
+    local $ENV{SAS_ODA_STATUS_FILE} = '';
+    no warnings 'redefine';
+    local *SAS_ODA_Runner::_runner_temp_dir = sub { $html_dir };
+    local *SAS_ODA_Runner::_run_nonpersistent_sas_logic_via_python = sub {
+        return {status => 'ok', log => 'NOTE: checked HTML', lst => $expected};
+    };
+    my $warning = '';
+    local $SIG{__WARN__} = sub { $warning .= $_[0] };
+    my $result = SAS_ODA_Runner->new(open_html => 1)->run_code('data _null_; run;');
+    my $filename = $result->{htmlfilename};
+    ok($filename && -s $filename, 'SAS HTML is saved');
+    open my $saved, '<:raw', $filename or die "Could not read $filename: $!";
+    my $bytes = do { local $/; <$saved> };
+    close $saved;
+    is($bytes, encode_utf8($expected), 'saved SAS HTML is UTF-8');
+    unlike($warning, qr/Wide character in print/, 'Unicode HTML emits no wide-character warning');
+}
 done_testing();

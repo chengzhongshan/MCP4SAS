@@ -4456,6 +4456,7 @@ sub run_code {
     if ($self->{open_html} && $result->[1] && length($result->[1]) > 100) {
         my $fh;
         ($fh, $htmlfilename) = tempfile(TEMPLATE => 'sas_res_XXXXX', SUFFIX => '.html', UNLINK => 0, DIR => _runner_temp_dir());
+        binmode $fh, ':encoding(UTF-8)' or die "Cannot set UTF-8 encoding for $htmlfilename: $!\n";
         print $fh $result->[1];
         close $fh;
 #        system("cygstart", $htmlfilename);
