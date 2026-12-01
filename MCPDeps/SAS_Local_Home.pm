@@ -60,6 +60,23 @@ def configure_local_home(sess, home):
 PY
 }
 
+sub windows_autocall_code {
+    my ($directory) = @_;
+    my $configured = '_mgx_sasautos_' . substr(sha256_hex($directory), 0, 12);
+    $directory =~ s/'/''/g;
+    return <<"SAS";
+%macro _mgx_add_autocall;
+    %if not %symexist($configured) %then %do;
+        options insert=(sasautos='$directory');
+        %global $configured;
+        %let $configured=1;
+    %end;
+%mend;
+%_mgx_add_autocall;
+options mautosource mrecall;
+SAS
+}
+
 # Expand quoted SAS path literals only, preserving comments, inline data and
 # macro-quoted text. Dynamic paths can use &PIPELINE_SAS_HOME instead.
 sub expand_code_paths {

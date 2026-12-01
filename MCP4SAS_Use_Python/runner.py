@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 from . import diagnostics
 from .dependencies import Plan
-from .local_home import expand_code_paths
+from .local_home import expand_code_paths, windows_autocall_code, windows_macro_policy
 from .tempfiles import Scratch
 from .transport import Backend
 
@@ -21,13 +21,16 @@ def guard_printto(code):
 '''
 
 class Runner:
-    def __init__(self,session_id=None,timeout=3600,cfgname=None,cfgfile=None,local_home=None,archive_transfers=True,skip_upload_if_same=True,backend_factory=Backend,timeout_grace_seconds=15):
+    def __init__(self,session_id=None,timeout=3600,cfgname=None,cfgfile=None,local_home=None,archive_transfers=True,skip_upload_if_same=True,backend_factory=Backend,timeout_grace_seconds=15,local_sas_macro_dir=None,auto_upload_timeout=True):
         env=dict(SAS_ODA_AUTOLOAD_MACROS=os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0'))
         if cfgname:
             env['SASPY_CFGNAME']=cfgname
         if cfgfile:
             env['SASPY_CFGFILE']=str(Path(cfgfile).resolve(strict=True))
+        profile=cfgname or os.environ.get('SASPY_CFGNAME') or os.environ.get('SASPY_CONFIG_NAME') or 'oda'
+        self.autocall_dir,self.load_macros=windows_macro_policy(profile,local_sas_macro_dir)
         self.backend=backend_factory(session_id=session_id,timeout=timeout,timeout_grace_seconds=timeout_grace_seconds,env=env,local_home=local_home)
+        self.backend.auto_upload_timeout=auto_upload_timeout
         self.archive_transfers=archive_transfers
         self.skip_upload_if_same=skip_upload_if_same
         self.local_home=local_home
@@ -48,14 +51,18 @@ class Runner:
         return self.backend.call('bulk_transfer',payload=dict(uploads=list(uploads),downloads=list(downloads),archive_transfers=self.archive_transfers))['value']
 
     def run(self,code,source_file=None,macro_dir=None,uploads=(),keep_intermediates=False,prepared_plan=None,submitted_path=None):
-        plan=prepared_plan or Plan(code,source_file,macro_dir,uploads)
+        plan=prepared_plan
+        if plan is None or (plan.windows_autocall,plan.autoload_macros)!=(bool(self.autocall_dir),self.load_macros):
+            plan=Plan(code,source_file,macro_dir,uploads,windows_autocall=bool(self.autocall_dir),autoload_macros=self.load_macros)
         with Scratch(keep=keep_intermediates) as scratch:
             processed,manifest=plan.prepare(scratch,self.home(),self.skip_upload_if_same)
             transferred=self.transfer(uploads=manifest) if manifest else dict(uploads=[],downloads=[])
             processed=guard_printto(expand_code_paths(processed,self.local_home))
+            if self.autocall_dir:
+                processed=windows_autocall_code(self.autocall_dir)+processed
             if submitted_path:
                 Path(submitted_path).write_text(processed,encoding='utf-8',newline='\n')
-            response=self.backend.call('submit',code=processed,load_macros=os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0').lower() in ('1','true','yes','on'))
+            response=self.backend.call('submit',code=processed,load_macros=self.load_macros)
         log=response.get('log','')
         return dict(log=log,lst=response.get('lst',''),processed_code=processed,dependencies=plan.as_dict(),transfers=transferred,diagnostics=diagnostics.classify(log),macro_bootstrap_meta=response.get('macro_bootstrap_meta',{}))
 

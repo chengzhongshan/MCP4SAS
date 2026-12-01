@@ -41,8 +41,8 @@ def create_server(host='127.0.0.1',port=8081,job_root=None):
         dir4listing:str|None=None,archive_transfers:bool|str=True,skip_upload_if_same:bool|str=True,
         cleanup_empty_output_dir:bool|str=True,persistent:bool|str=True,session_id:str='mysession',
         saspy_cfgname:str|None=None,saspy_cfgfile:str|None=None,macro_dir:str|None=None,
-        dir4local_sas_home:str|None=None,check_saspy_connection_only:bool=False,
-        run_timeout_seconds:int=3600,no_run_timeout:bool=False,kill_saspy_sessions:bool=False,
+        dir4local_sas_home:str|None=None,local_sas_macro_dir:str|None=None,check_saspy_connection_only:bool=False,
+        run_timeout_seconds:int|None=None,no_run_timeout:bool=False,kill_saspy_sessions:bool=False,
         pid:int|None=None,wait_seconds:float=20,max_log_chars:int=16000,
     )->CallToolResult:
         """Run SAS with native Python/SASPy, local macro/file discovery and ZIP batching.

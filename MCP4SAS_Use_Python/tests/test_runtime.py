@@ -17,10 +17,10 @@ from unittest.mock import Mock,patch
 from MCP4SAS_Use_Python import source_analysis as sa,diagnostics
 from MCP4SAS_Use_Python.cli import ensure_saspy_environment,main,normalize_cli_code_text,parser
 from MCP4SAS_Use_Python.dependencies import Plan,find_macro,rewrite_paths
-from MCP4SAS_Use_Python.local_home import expand_code_paths
+from MCP4SAS_Use_Python.local_home import expand_code_paths, windows_macro_policy
 from MCP4SAS_Use_Python.remote_cleanup import build_code
 from MCP4SAS_Use_Python.tempfiles import Scratch,inspect_owned,remove_owned
-from MCP4SAS_Use_Python.transport import request
+from MCP4SAS_Use_Python.transport import bulk_upload_timeout, request
 from MCP4SAS_Use_Python.utilities import subset_expression
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -55,6 +55,24 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(sa.format_name_issues('proc format; value age2 1=2;run;')),1)
 
 class DependencyTests(unittest.TestCase):
+    def test_windows_autocall_and_bootstrap_fallback(self):
+        with tempfile.TemporaryDirectory(prefix='sas macros ') as temp:
+            folder=Path(temp)
+            macro=folder/'example.sas'
+            macro.write_text('%macro example;%mend;')
+            directory,autoload=windows_macro_policy('winlocal', str(folder))
+            self.assertEqual(directory,folder.resolve().as_posix())
+            self.assertFalse(autoload)
+            plan=Plan('%example;',macro_dir=folder,windows_autocall=True,autoload_macros=autoload)
+            self.assertFalse(plan.files)
+            self.assertFalse(plan.remote_macros)
+
+            directory,autoload=windows_macro_policy('winlocal', str(folder/'missing'))
+            self.assertEqual(directory,'')
+            self.assertTrue(autoload)
+            plan=Plan('%example;',autoload_macros=autoload)
+            self.assertIn('importallmacros_ue.sas',plan.files)
+
     def test_unreachable_macro_dir_falls_back_to_process_working_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp).resolve()
@@ -289,6 +307,16 @@ class UtilityTests(unittest.TestCase):
         self.assertEqual(deleted,['one.txt','two.csv'])
 
 class TransportTests(unittest.TestCase):
+    def test_large_upload_extends_default_and_keeps_disabled_timeout(self):
+        payload={'uploads':[{'local_path':'one.gz'},{'local_path':'two.gz'}]}
+        with patch('MCP4SAS_Use_Python.transport.Path.stat',side_effect=[
+            Mock(st_size=175_000_000), Mock(st_size=178_640_315),
+        ]),patch.dict(os.environ,{'SAS_ODA_UPLOAD_TIMEOUT_BASE_SECONDS':'300',
+                                  'SAS_ODA_UPLOAD_TIMEOUT_SECONDS_PER_MB':'10',
+                                  'SAS_ODA_SESSION_UPLOAD_TIMEOUT_SECONDS':'0'}):
+            self.assertEqual(bulk_upload_timeout(payload,3600),3680)
+            self.assertEqual(bulk_upload_timeout(payload,0),0)
+
     def test_fragmented_frames_and_progress(self):
         listener=socket.socket()
         listener.bind(('127.0.0.1',0))

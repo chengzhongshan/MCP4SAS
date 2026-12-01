@@ -229,6 +229,14 @@ working local-only SASPy configuration. The shipped
 [Windows IOM/SSPI setup](docs/WINDOWS_LOCAL_IOM_SSPI.md) and
 [target configuration](#configure-saspy-target).
 
+Supply `--local-sas-macro-dir 'C:/SAS libraries/Macros'` with either Windows
+SASPy profile to use your own library. The runner adds it to `SASAUTOS` and
+skips the GitHub macro download. An unavailable or empty folder uses the
+bootstrap, which first checks the `Macros` cache in the SAS home. This option
+is available in the Perl and Python CLIs. In MCP, pass `local_sas_macro_dir`.
+You can also set `SAS_LOCAL_MACRO_DIR` in the shell. Start a fresh SAS session
+when switching libraries so already compiled macros are refreshed.
+
 ### Files, saved data and persistent sessions
 
 For local Linux/Windows SAS, `--dir4local_sas_home DIR` maps `~` to DIR for file
@@ -929,6 +937,15 @@ validated ZIP transfer by default. Pass `--no-archive-transfers` only when
 diagnosing compatibility problems. Existing uploads are reused when their
 remote size and timestamp match; pass `--no-skip-upload-if-same` to force a
 replacement.
+
+By default, bulk uploads get a deadline based on the total file size. The
+calculation uses 300 seconds plus 10 seconds per MiB, with the ordinary
+timeout as a minimum. The Perl runner can use a dedicated SASPy connection
+for large uploads during a named session, preserving that session's WORK
+datasets. Set `--run-timeout-seconds` for an explicit deadline or
+`--no-run-timeout` to disable the outer timeout.
+Set `SAS_ODA_UPLOAD_TIMEOUT_BASE_SECONDS` and
+`SAS_ODA_UPLOAD_TIMEOUT_SECONDS_PER_MB` to adjust the estimate for your connection.
 
 One-shot actions now print a structured connection lifecycle message before
 calling SASPy `endsas()`. It identifies the subprocess, completed action,

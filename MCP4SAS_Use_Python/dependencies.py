@@ -144,8 +144,11 @@ def targeted_loader(names):
     return ('%let _home=%sysfunc(pathname(HOME));\n%let _macro_home=%sysfunc(pathname(HOME))/Macros;\n'+'\n'.join(code)) if code else ''
 
 class Plan:
-    def __init__(self,code,source_file=None,macro_dir=None,uploads=()):
+    def __init__(self,code,source_file=None,macro_dir=None,uploads=(),*,windows_autocall=False,autoload_macros=None):
         self.code=code
+        self.windows_autocall=windows_autocall
+        self.autoload_macros=(os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0').lower() in ('1','true','yes','on')
+                              if autoload_macros is None else autoload_macros)
         self.roots=[Path(source_file).resolve().parent] if source_file else []
         self.macro_dir_warning=''
         if macro_dir:
@@ -179,7 +182,7 @@ class Plan:
         self.analysis=source.analyze_source(code)
         self.scan(code,self.roots,self.analysis)
         self.remote_macros=[name for name in self.remote_macros if name.casefold() not in self.definitions]
-        if os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0').lower() in ('1','true','yes','on') and 'importallmacros_ue.sas' not in self.files:
+        if self.autoload_macros and 'importallmacros_ue.sas' not in self.files:
             # Stage the complete helper in the existing transfer request before
             # the backend's explicit global bootstrap. No extra warm submit or
             # dependency on a remotely downloaded, older loader is necessary.
@@ -225,7 +228,7 @@ class Plan:
             if path:
                 self.add(path,alias)
                 self.visit(path,roots)
-        for name in macro_calls(text,analysis):
+        for name in (() if self.windows_autocall else macro_calls(text,analysis)):
             # An explicitly included definition is authoritative, including a
             # user's original macroparas. Do not insert a replacement for it.
             if name.casefold() in self.definitions:

@@ -386,6 +386,10 @@ sub mcp4sas_tool_schema {
                 type => 'string',
                 description => 'Optional path to a SASPy sascfg_personal.py file.',
             },
+            local_sas_macro_dir => {
+                type => 'string',
+                description => 'Existing Windows SAS autocall folder for winlocal or winlocal_com. An unavailable folder enables the macro bootstrap.',
+            },
             check_saspy_connection_only => {
                 type => 'string',
                 description => 'Truth-like value to validate the selected SASPy config with PROC SETINIT and exit.',
@@ -549,6 +553,8 @@ sub run_sas_oda_tool {
     push @runner_args, ('--dir4listing', $args->{dir4listing}) if defined($args->{dir4listing}) && length($args->{dir4listing});
     push @runner_args, ('--saspy-cfgname', $args->{saspy_cfgname}) if defined($args->{saspy_cfgname}) && length($args->{saspy_cfgname});
     push @runner_args, ('--saspy-cfgfile', $args->{saspy_cfgfile}) if defined($args->{saspy_cfgfile}) && length($args->{saspy_cfgfile});
+    push @runner_args, ('--local-sas-macro-dir', $args->{local_sas_macro_dir})
+      if defined $args->{local_sas_macro_dir};
     push @runner_args, '--check-saspy-connection-only' if is_truthy($args->{check_saspy_connection_only});
 
     my $pid = fork();

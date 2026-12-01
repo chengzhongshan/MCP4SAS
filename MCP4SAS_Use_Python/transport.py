@@ -18,6 +18,23 @@ from .windows_processes import identity as windows_identity,owned_tree as window
 
 MAX_FRAME = 256 * 1024 * 1024
 
+def bulk_upload_timeout(payload, timeout):
+    if not timeout:
+        return timeout
+    size = 0
+    for item in payload.get('uploads', ()):
+        try:
+            size += Path(item['local_path']).stat().st_size
+        except OSError:
+            continue
+    if not size:
+        return timeout
+    mib = (size + 1024 * 1024 - 1) // (1024 * 1024)
+    base = max(0, int(os.environ.get('SAS_ODA_UPLOAD_TIMEOUT_BASE_SECONDS', '300')))
+    rate = max(0, int(os.environ.get('SAS_ODA_UPLOAD_TIMEOUT_SECONDS_PER_MB', '10')))
+    configured = int(os.environ.get('SAS_ODA_SESSION_UPLOAD_TIMEOUT_SECONDS', '0'))
+    return max(timeout, configured, base + rate * mib)
+
 def recv_exact(sock,size):
     out=bytearray()
     while len(out)<size:
@@ -215,8 +232,11 @@ class Backend:
         payload=dict(cmd=command,session_id=self.session_id,**kwargs)
         if self.local_home:
             payload['local_home']=self.local_home
+        timeout = self.timeout
+        if command=='bulk_transfer' and getattr(self,'auto_upload_timeout',True):
+            timeout = bulk_upload_timeout(payload['payload'], timeout)
         try:
-            return request(self.port,self.token,payload,timeout=self.timeout)
+            return request(self.port,self.token,payload,timeout=timeout)
         except (TimeoutError,socket.timeout):
             # User SAS code may have run partially. Do not replay it.
             stop_owned_pid(self.pid,self.timeout_grace_seconds,process=self.process)

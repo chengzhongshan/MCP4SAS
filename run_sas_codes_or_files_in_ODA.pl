@@ -146,6 +146,7 @@ my (@delete_directory_rgxs, $delete_directory_dry_run);
 my ($sas_oda_account, $sas_oda_password, $force_sas_oda_auth_prompt,
     $skip_sas_oda_auth_bootstrap, $check_sas_oda_login_only);
 my ($saspy_cfgname, $saspy_cfgfile, $dir4local_sas_home);
+my $local_sas_macro_dir;
 my $classify_sas_log;
 my ($cli_sas_run_timeout_seconds, $cli_sas_run_timeout_grace_seconds, $disable_run_timeout);
 our $python_bin;
@@ -160,6 +161,7 @@ my $created_output_dir = 0;
 my $default_sas_run_timeout_seconds = exists $ENV{SAS_ODA_DEFAULT_RUN_TIMEOUT_SECONDS}
     ? $ENV{SAS_ODA_DEFAULT_RUN_TIMEOUT_SECONDS}
     : 3600;
+my $sas_run_timeout_from_env = exists $ENV{SAS_ODA_RUN_TIMEOUT_SECONDS};
 my $sas_run_timeout_seconds = exists $ENV{SAS_ODA_RUN_TIMEOUT_SECONDS}
     ? $ENV{SAS_ODA_RUN_TIMEOUT_SECONDS}
     : $default_sas_run_timeout_seconds;
@@ -413,6 +415,7 @@ GetOptions(
     'saspy-cfgname=s' => \$saspy_cfgname,
     'saspy-cfgfile=s' => \$saspy_cfgfile,
     'dir4local_sas_home=s' => \$dir4local_sas_home,
+    'local-sas-macro-dir=s' => \$local_sas_macro_dir,
     'classify-sas-log=s' => \$classify_sas_log,
     'monitor-status-file=s' => \$monitor_status_file,
     'monitor-interval-seconds=i' => \$monitor_interval_seconds,
@@ -440,6 +443,12 @@ if (defined $macro_dir) {
 
 $ENV{SASPY_CFGNAME} = $saspy_cfgname if defined($saspy_cfgname) && length($saspy_cfgname);
 $ENV{SASPY_CFGFILE} = $saspy_cfgfile if defined($saspy_cfgfile) && length($saspy_cfgfile);
+if (defined $local_sas_macro_dir) {
+    my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
+    die "--local-sas-macro-dir requires winlocal or winlocal_com\n"
+        unless $profile =~ /^(?:winlocal|winlocal_com)$/i;
+    $ENV{SAS_LOCAL_MACRO_DIR} = $local_sas_macro_dir;
+}
 
 sub collect_sas_oda_session_pids {
     my %seen;
@@ -1031,6 +1040,7 @@ Options:
   --dir4local_sas_home <dir> Set ~ for local SAS file actions and quoted SAS paths.
                              Local profiles default to the HTML output directory.
                              Use the same explicit directory across persistent runs.
+  --local-sas-macro-dir <dir> Use a Windows SAS autocall folder when available.
   --check-saspy-connection-only Alias for the selected-target login probe.
   --classify-sas-log <file>  Inspect an existing SAS log without connecting to ODA.
                              Space exhaustion returns JSON with retryable=false
@@ -1363,8 +1373,9 @@ sub make_json_safe {
 }
 
 sub run_sas_submit_with_timeout {
-    my ($label, $code_ref) = @_;
-    return $code_ref->() if !$sas_run_timeout_seconds || $sas_run_timeout_seconds <= 0;
+    my ($label, $code_ref, $timeout) = @_;
+    $timeout //= $sas_run_timeout_seconds;
+    return $code_ref->() if $timeout <= 0;
 
     my ($tmpfh, $tmpjson) = tempfile('sas_submit_result_XXXX', SUFFIX => '.json', UNLINK => 0, DIR => runner_temp_dir());
     close $tmpfh;
@@ -1421,7 +1432,7 @@ sub run_sas_submit_with_timeout {
             $reaped = 1;
             last;
         }
-        if ((time() - $start) >= $sas_run_timeout_seconds) {
+        if ((time() - $start) >= $timeout) {
             $timed_out = 1;
             last;
         }
@@ -1429,7 +1440,7 @@ sub run_sas_submit_with_timeout {
     }
 
     if ($timed_out) {
-        warn "Warning: $label exceeded ${sas_run_timeout_seconds}s; terminating the SAS submit process tree.\n";
+        warn "Warning: $label exceeded ${timeout}s; terminating the SAS helper process tree.\n";
         kill_process_tree($pid);
         my $deadline = time() + ($sas_run_timeout_grace_seconds > 0 ? $sas_run_timeout_grace_seconds : 1);
         while (time() < $deadline) {
@@ -1444,7 +1455,7 @@ sub run_sas_submit_with_timeout {
         unlink $tmpjson if -e $tmpjson;
         unlink $debug_sidecar if -e $debug_sidecar;
         return {
-            error => "$label timed out after ${sas_run_timeout_seconds}s",
+            error => "$label timed out after ${timeout}s",
             log   => '',
             lst   => '',
             dep_logs => '',
@@ -1489,15 +1500,16 @@ sub run_sas_submit_with_timeout {
 }
 
 sub run_scalar_action_with_timeout {
-    my ($label, $code_ref) = @_;
-    return $code_ref->() if !$sas_run_timeout_seconds || $sas_run_timeout_seconds <= 0;
+    my ($label, $code_ref, $timeout) = @_;
+    $timeout //= $sas_run_timeout_seconds;
+    return $code_ref->() if $timeout <= 0;
 
     my $wrapped = run_sas_submit_with_timeout($label, sub {
         return {
             __codex_timeout_wrapper_type => 'scalar',
             value => scalar($code_ref->()),
         };
-    });
+    }, $timeout);
 
     if (ref($wrapped) eq 'HASH' && ($wrapped->{__codex_timeout_wrapper_type} // '') eq 'scalar') {
         return $wrapped->{value};
@@ -1638,11 +1650,14 @@ sub persistent_submit_fallback_notice {
 }
 
 sub run_with_possible_fallback {
-    my ($action, $code_ref) = @_;
+    my ($action, $code_ref, $timeout) = @_;
     my $result = run_scalar_action_with_timeout(
         "SAS ODA $action",
         sub { return $code_ref->($runner); },
+        $timeout,
     );
+    return $result if $action eq 'bulk upload' && !ref($result)
+        && ($result // '') =~ /timed out/i;
     if (defined $result
         && !ref($result)
         && $result =~ /^PYTHON ERROR:/
@@ -1656,6 +1671,7 @@ sub run_with_possible_fallback {
         $result = run_scalar_action_with_timeout(
             "fallback SAS ODA $action",
             sub { return $code_ref->(fallback_runner()); },
+            $timeout,
         );
     }
     return $result;
@@ -2861,16 +2877,23 @@ if(@upload_files){
             skip_if_same   => $skip_upload_if_same ? 1 : 0,
         }
     } @upload_files;
+    my $upload_payload = {
+        uploads => \@items,
+        downloads => [],
+        archive_transfers => $archive_transfers ? 1 : 0,
+    };
+    my $upload_timeout = $sas_run_timeout_seconds;
+    if (!$sas_run_timeout_from_env && !defined($cli_sas_run_timeout_seconds)) {
+        $upload_timeout = SAS_ODA_Runner::bulk_upload_timeout_seconds($upload_payload, $upload_timeout);
+    }
+    print "Bulk upload timeout: ${upload_timeout}s.\n" if $upload_timeout > 0;
     my $bulk_result = run_with_possible_fallback(
         'bulk upload',
         sub {
             my ($active_runner) = @_;
-            return $active_runner->transfer_many({
-                uploads => \@items,
-                downloads => [],
-                archive_transfers => $archive_transfers ? 1 : 0,
-            });
+            return $active_runner->transfer_many($upload_payload);
         },
+        $upload_timeout,
     );
     die "Bulk upload failed: " . (defined($bulk_result) ? $bulk_result : 'unknown error') . "\n"
       if !ref($bulk_result) || ref($bulk_result) ne 'HASH';

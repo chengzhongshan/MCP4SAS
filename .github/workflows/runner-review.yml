@@ -43,4 +43,5 @@ jobs:
           perl tests/test_macro_span_scaling.pl
           perl tests/test_saspy_python_discovery.pl
           perl tests/test_local_sas_home.pl
+          perl tests/test_quoted_filename_upload.pl
           perl tests/test_persistent_helper_notice.pl

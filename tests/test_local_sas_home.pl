@@ -22,6 +22,40 @@ is(SAS_Local_Home::default_home(persistent=>1,output_dir=>'without-session'),'wi
 unlike(SAS_Local_Home::default_home(%persistent_home,session_id=>'../../bad name'),qr/\.\.|bad name/,'session cannot introduce traversal into default HOME');
 
 my $home='E:/SAS files';
+like(SAS_Local_Home::windows_autocall_code(q{E:/O'Brien & Macros}),
+    qr/insert=\(sasautos='E:\/O''Brien & Macros'\)/, 'Windows autocall path is a SAS literal');
+{
+    my $macro_library = tempdir('sas macros XXXX', TMPDIR => 1, CLEANUP => 1);
+    open my $macro, '>', File::Spec->catfile($macro_library, 'cached_example.sas') or die $!;
+    print {$macro} '%macro cached_example;%mend;';
+    close $macro;
+    my ($bootstrap_calls, $submitted, $autoload) = (0, '', '');
+    no warnings 'redefine';
+    local *SAS_ODA_Runner::_ensure_remote_macro_bootstrap_helper = sub { ++$bootstrap_calls; return '' };
+    local *SAS_ODA_Runner::_run_nonpersistent_sas_logic_via_python = sub {
+        ($submitted) = @_;
+        $autoload = $ENV{SAS_ODA_AUTOLOAD_MACROS};
+        return {status => 'ok', log => 'NOTE: test', lst => ''};
+    };
+    local $ENV{SASPY_CFGNAME} = 'winlocal';
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = 1;
+    local $ENV{SAS_LOCAL_MACRO_DIR} = $macro_library;
+    local $ENV{SAS_ODA_STATUS_FILE} = '';
+    my $runner = SAS_ODA_Runner->new(open_html => 0);
+    my $code = '%cached_example;';
+    $runner->run_code($code);
+    like($submitted, qr/insert=\(sasautos=/, 'available Windows folder is registered');
+    unlike($submitted, qr/filename.*url/i, 'no targeted download injected for the Windows library');
+    is($autoload, 0, 'available Windows folder disables global bootstrap');
+    is($bootstrap_calls, 0, 'no bootstrap helper connection for available library');
+
+    $ENV{SAS_LOCAL_MACRO_DIR} = File::Spec->catdir($macro_library, 'missing');
+    $ENV{SAS_ODA_AUTOLOAD_MACROS} = 0;
+    $runner->run_code($code);
+    is($autoload, 1, 'missing Windows folder enables the fallback bootstrap');
+    is($bootstrap_calls, 1, 'fallback checks the bootstrap helper once');
+    unlike($submitted, qr/insert=\(sasautos=/, 'missing folder is not added to SASAUTOS');
+}
 is(SAS_Local_Home::expand_code_paths(q{libname x '~'; filename f "~/a.txt";},$home),
    q{libname x 'E:/SAS files'; filename f "%superq(PIPELINE_SAS_HOME)/a.txt";},
    'quoted directory and child paths expand for local SAS');

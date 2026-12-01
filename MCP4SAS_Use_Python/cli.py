@@ -80,7 +80,7 @@ def _windows_handoff_arguments(argv):
     # filenames. Only translate options whose values live on the client.
     local_options={'--file','-f','--output-prefix','-p','--macro-dir','--upload-file','-u',
                    '--download-local-path','--saspy-cfgfile','--monitor-status-file',
-                   '--classify-sas-log','--dir4local_sas_home'}
+                   '--classify-sas-log','--dir4local_sas_home','--local-sas-macro-dir'}
     result=[];pending=None
     for value in argv:
         if pending:
@@ -287,8 +287,9 @@ See docs/RUNNER_CLI_PARITY.md for deliberate differences from Perl.
     generated_config=Path(__file__).parent/'.saspy-config/sascfg_personal.py'
     p.add_argument('--saspy-cfgfile',default=os.environ.get('SASPY_CFGFILE') or (str(generated_config) if generated_config.is_file() else None),help='Path to a SASPy configuration file.')
     p.add_argument('--dir4local_sas_home',help='Local SAS HOME used for local SAS file actions and quoted paths.')
+    p.add_argument('--local-sas-macro-dir',help='Windows SAS autocall folder for winlocal or winlocal_com.')
     p.add_argument('--classify-sas-log',help='Classify an existing SAS log without connecting.')
-    p.add_argument('--run-timeout-seconds',type=int,default=int(os.environ.get('SAS_ODA_RUN_TIMEOUT_SECONDS','3600')),help='Timeout for each SASPy backend operation; 0 disables it. Startup, multiple transfers and shutdown can add elapsed time.')
+    p.add_argument('--run-timeout-seconds',type=int,default=None,help='Override the timeout for each SASPy backend operation; 0 disables it. The default gives large uploads extra time.')
     p.add_argument('--run-timeout-grace-seconds',type=int,default=int(os.environ.get('SAS_ODA_RUN_TIMEOUT_GRACE_SECONDS','15')),help='Wait after requesting backend termination before forcing it.')
     p.add_argument('--no-run-timeout',action='store_true',help='Disable backend-operation timeouts for this run.')
     p.add_argument('--open-html',action=argparse.BooleanOptionalAction,default=None,help='Request opening saved HTML in the default browser; --no-open-html saves it without opening. Overrides OPEN_RESULT; --json remains noninteractive.')
@@ -344,6 +345,10 @@ def execute(args):
             if status.get('complete'):
                 return status.get('exit_code',1)
             time.sleep(max(1,args.monitor_interval_seconds))
+    auto_upload_timeout=args.run_timeout_seconds is None and 'SAS_ODA_RUN_TIMEOUT_SECONDS' not in os.environ
+    if args.run_timeout_seconds is None:
+        args.run_timeout_seconds=int(os.environ.get('SAS_ODA_RUN_TIMEOUT_SECONDS',
+                                                    os.environ.get('SAS_ODA_DEFAULT_RUN_TIMEOUT_SECONDS','3600')))
     if args.run_timeout_seconds<0 or args.run_timeout_grace_seconds<0:
         raise ValueError('Timeout and timeout grace must be nonnegative; use --no-run-timeout explicitly to disable the timeout')
     args.cleanup_empty_output_dir=args.cleanup_empty_output_dir=='1'
@@ -367,7 +372,14 @@ def execute(args):
         raise ValueError('Provide zero or one --download-local-path for every --download-file')
     if not any((code,args.upload_file,args.download_file,args.delete_file,args.delete_file_rgx,args.dir4listing,args.file_info,args.check_sas_oda_login_only,args.kill_saspy_sessions)):
         raise ValueError('Supply --code, --file, a file operation, or --check-saspy-connection-only')
-    plan=Plan(code,args.file,args.macro_dir,args.upload_file)
+    from .local_home import windows_macro_policy
+    windows_profile=args.saspy_cfgname.lower() in ('winlocal','winlocal_com')
+    if args.local_sas_macro_dir is not None and not windows_profile:
+        raise ValueError('--local-sas-macro-dir requires winlocal or winlocal_com')
+    autocall,autoload=windows_macro_policy(args.saspy_cfgname,args.local_sas_macro_dir)
+    if windows_profile and not autocall and (args.local_sas_macro_dir if args.local_sas_macro_dir is not None else os.environ.get('SAS_LOCAL_MACRO_DIR')):
+        print('Windows SAS autocall library is unavailable; enabling the GitHub macro bootstrap.',file=sys.stderr)
+    plan=Plan(code,args.file,args.macro_dir,args.upload_file,windows_autocall=bool(autocall),autoload_macros=autoload)
     analysis=plan.analysis
     advisories=source_analysis.open_code_macro_issues(code,analysis['masked'])+source_analysis.format_name_issues(code,analysis['masked'])+source_analysis.fileref_name_issues(code,analysis['masked'])
     if args.dry_run:
@@ -420,7 +432,7 @@ def execute(args):
     result=dict(log='',lst='',diagnostics=diagnostics.classify(''),advisories=advisories)
     code_exit=0
     try:
-        with Runner(session_id=session_id,timeout=timeout,timeout_grace_seconds=args.run_timeout_grace_seconds,cfgname=args.saspy_cfgname,cfgfile=args.saspy_cfgfile,local_home=local_home,archive_transfers=args.archive_transfers,skip_upload_if_same=args.skip_upload_if_same) as runner:
+        with Runner(session_id=session_id,timeout=timeout,timeout_grace_seconds=args.run_timeout_grace_seconds,cfgname=args.saspy_cfgname,cfgfile=args.saspy_cfgfile,local_home=local_home,archive_transfers=args.archive_transfers,skip_upload_if_same=args.skip_upload_if_same,local_sas_macro_dir=args.local_sas_macro_dir,auto_upload_timeout=auto_upload_timeout) as runner:
             if args.kill_saspy_sessions:
                 runner.close(force=True)
                 result['log']='NOTE: Selected Python SAS session closed. Other runtimes were not stopped.\n'

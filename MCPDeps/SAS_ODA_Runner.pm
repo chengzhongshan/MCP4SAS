@@ -1488,9 +1488,36 @@ sub _runner_env_truthy {
 }
 
 sub _autoload_macros_enabled {
+    return 0 if length(_windows_autocall_dir());
     return exists $ENV{SAS_ODA_AUTOLOAD_MACROS}
       ? _runner_env_truthy($ENV{SAS_ODA_AUTOLOAD_MACROS})
       : 1;
+}
+
+sub _windows_autocall_dir {
+    my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
+    return '' unless $profile =~ /^(?:winlocal|winlocal_com)$/i;
+    return $ENV{SAS_LOCAL_MACRO_DIR} // '';
+}
+
+sub _available_windows_autocall_dir {
+    my ($directory) = @_;
+    return '' unless length($directory) && $directory !~ /[\x00-\x1f]/;
+    unless ($directory =~ m{^(?:[A-Za-z]:[\\/]|[/\\]{2})}) {
+        my ($python) = _repo_python_env_for_session_server();
+        $directory = _normalize_local_path_for_python(File::Spec->rel2abs($directory), $python);
+    }
+    opendir my $members, $directory or return '';
+    while (defined(my $member = readdir $members)) {
+        next unless $member =~ /\.sas\z/i;
+        my $file = File::Spec->catfile($directory, $member);
+        if (-f $file && -r $file) {
+            closedir $members;
+            return $directory;
+        }
+    }
+    closedir $members;
+    return '';
 }
 
 my $SERVER_HOST = '127.0.0.1';
@@ -1542,6 +1569,38 @@ sub _effective_persistent_submit_timeout_seconds {
     return $timeout;
 }
 
+sub _upload_size_timeout_seconds {
+    my ($size_bytes) = @_;
+    return 0 unless $size_bytes > 0;
+    my $size_mb = int(($size_bytes + 1024 * 1024 - 1) / (1024 * 1024));
+    my $base_seconds = int($ENV{SAS_ODA_UPLOAD_TIMEOUT_BASE_SECONDS} // 300);
+    my $per_mb_seconds = int($ENV{SAS_ODA_UPLOAD_TIMEOUT_SECONDS_PER_MB} // 10);
+    $base_seconds = 0 if $base_seconds < 0;
+    $per_mb_seconds = 0 if $per_mb_seconds < 0;
+    return $base_seconds + $size_mb * $per_mb_seconds;
+}
+
+sub _bulk_upload_bytes {
+    my ($payload) = @_;
+    my $bytes = 0;
+    for my $item (@{ $payload->{uploads} || [] }) {
+        my $path = $item->{local_path};
+        $bytes += (-s $path // 0) if defined($path) && -f $path;
+    }
+    return $bytes;
+}
+
+sub bulk_upload_timeout_seconds {
+    my ($payload, $default_seconds) = @_;
+    return 0 unless $default_seconds > 0;
+    my $bytes = _bulk_upload_bytes($payload);
+    return $default_seconds unless $bytes;
+    my $estimate = _upload_size_timeout_seconds($bytes);
+    my $configured = int($ENV{SAS_ODA_SESSION_UPLOAD_TIMEOUT_SECONDS} // 0);
+    $estimate = $configured if $configured > $estimate;
+    return $estimate > $default_seconds ? $estimate : $default_seconds;
+}
+
 sub _effective_upload_timeout_seconds {
     my (%args) = @_;
     my $requested_timeout = exists $args{timeout_seconds}
@@ -1556,18 +1615,9 @@ sub _effective_upload_timeout_seconds {
 
     my $timeout = $SERVER_UPLOAD_TIMEOUT_SECONDS;
     my $local_path = $args{local_path} // '';
-    if (length($local_path) && -e $local_path) {
-        my $size_bytes = -s $local_path;
-        if (defined $size_bytes && $size_bytes > 0) {
-            my $size_mb = int(($size_bytes + 1024 * 1024 - 1) / (1024 * 1024));
-            my $base_seconds = int($ENV{SAS_ODA_UPLOAD_TIMEOUT_BASE_SECONDS} // 180);
-            my $per_mb_seconds = int($ENV{SAS_ODA_UPLOAD_TIMEOUT_SECONDS_PER_MB} // 5);
-            $base_seconds = 0 if $base_seconds < 0;
-            $per_mb_seconds = 0 if $per_mb_seconds < 0;
-            my $size_based_timeout = $base_seconds + ($size_mb * $per_mb_seconds);
-            $timeout = $size_based_timeout if $size_based_timeout > $timeout;
-        }
-    }
+    my $size_bytes = $args{size_bytes} // (length($local_path) ? (-s $local_path // 0) : 0);
+    my $size_based_timeout = _upload_size_timeout_seconds($size_bytes);
+    $timeout = $size_based_timeout if $size_based_timeout > $timeout;
 
     return $timeout > 0 ? $timeout : $SERVER_UPLOAD_TIMEOUT_SECONDS;
 }
@@ -1589,12 +1639,8 @@ sub _should_use_direct_upload_for_persistent_session {
     return 0 unless $threshold > 0;
 
     my $local_path = $args{local_path} // '';
-    return 0 unless length($local_path) && -e $local_path;
-
-    my $size_bytes = -s $local_path;
-    return 0 unless defined $size_bytes && $size_bytes >= $threshold;
-
-    return 1;
+    my $size_bytes = $args{size_bytes} // (length($local_path) ? (-s $local_path // 0) : 0);
+    return $size_bytes >= $threshold;
 }
 
 sub _upload_skip_cache_path {
@@ -4090,6 +4136,7 @@ sub _process_dependencies {
     my $scan_code = _dependency_scan_code($code);
     my $macro_code = SAS_Source_Analysis::macro_dependency_view($code);
     my $macro_autoload_enabled = _autoload_macros_enabled() ? 1 : 0;
+    my $use_windows_autocall = length(_windows_autocall_dir()) ? 1 : 0;
     my %defined_in_code = map { lc($_) => 1 } ($macro_code =~ /%macro\s+([A-Za-z_]\w*)\b/ig);
     {
         # Definitions in a flat explicit %include also take precedence over
@@ -4120,7 +4167,8 @@ sub _process_dependencies {
     }
 
     # A %name: token declares a macro jump label, not a macro invocation.
-    my @potential_macros = ($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g);
+    my @potential_macros = $use_windows_autocall ? ()
+        : ($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g);
     my $header_includes = "";
     my @unresolved_macro_names;
     my %seen_macro_names;
@@ -4177,7 +4225,7 @@ sub _process_dependencies {
         }
     }
 
-    if (!$macro_autoload_enabled) {
+    if (!$macro_autoload_enabled && !$use_windows_autocall) {
         my $targeted_remote_loader = $self->_build_targeted_remote_macro_loader(\@unresolved_macro_names);
         if (length $targeted_remote_loader) {
             $header_includes = $targeted_remote_loader . "\n" . $header_includes;
@@ -4278,9 +4326,20 @@ SAS_STATUS
 
 sub run_code {
     my ($self, $sas_code) = @_;
+    my $requested_autocall_dir = _windows_autocall_dir();
+    my $autocall_dir = _available_windows_autocall_dir($requested_autocall_dir);
+    my $use_windows_fallback = length($requested_autocall_dir) && !length($autocall_dir);
+    warn "Windows SAS autocall library is unavailable; enabling the GitHub macro bootstrap: $requested_autocall_dir\n"
+        if $use_windows_fallback;
+    local $ENV{SAS_LOCAL_MACRO_DIR} = $autocall_dir if length $requested_autocall_dir;
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = 1 if $use_windows_fallback;
     my ($processed_code, $dep_logs) = $self->_process_dependencies($sas_code);
     $processed_code = SAS_Local_Home::expand_code_paths($processed_code, $ENV{SAS_LOCAL_HOME_DIR});
     $processed_code = _guard_redirected_sas_log($processed_code);
+    if (length $autocall_dir) {
+        warn "Using Windows SAS autocall library: $autocall_dir\n";
+        $processed_code = SAS_Local_Home::windows_autocall_code($autocall_dir) . $processed_code;
+    }
     # Preserve exactly the character string sent to Python, including resolved
     # dependencies, before any SAS execution. Large sources may use %INCLUDE.
     if (length($ENV{SAS_ODA_STATUS_FILE} // '')) {
@@ -4313,7 +4372,9 @@ sub run_code {
             $dep_logs = length($dep_logs) ? join("\n", $dep_logs, $msg) : $msg;
         }
     } else {
-        my $disable_msg = 'Global importallmacros_ue bootstrap disabled via SAS_ODA_AUTOLOAD_MACROS=0 for this submit.';
+        my $disable_msg = length($autocall_dir)
+            ? 'Using the configured Windows SAS autocall library for this submit.'
+            : 'Global importallmacros_ue bootstrap disabled via SAS_ODA_AUTOLOAD_MACROS=0 for this submit.';
         $dep_logs = length($dep_logs)
           ? join("\n", $dep_logs, $disable_msg)
           : $disable_msg;
@@ -4614,10 +4675,26 @@ sub download {
 sub transfer_many {
     my ($self, $payload) = @_;
     $payload = {} unless ref($payload) eq 'HASH';
+    my $has_uploads = @{ $payload->{uploads} || [] };
+    my $has_downloads = @{ $payload->{downloads} || [] };
+    my $upload_bytes = _bulk_upload_bytes($payload);
+    # Large persistent uploads use a dedicated SASPy connection, just like
+    # individual large files. The named submit session and its WORK stay open.
+    if ($has_uploads && !$has_downloads
+        && $self->_should_use_direct_upload_for_persistent_session(size_bytes => $upload_bytes)) {
+        warn "Using direct SASPy transfer for persistent bulk upload ($upload_bytes bytes).\n";
+        my $resp = _run_nonpersistent_python_action('bulk_transfer', $payload);
+        return $resp->{value} if $resp && ($resp->{status} // '') eq 'ok';
+        return "PYTHON ERROR: " . ($resp->{error} // 'direct bulk upload error');
+    }
     if ($self->{persistent} && $self->{session_id}) {
+        my $timeout = $has_uploads
+            ? _effective_upload_timeout_seconds(size_bytes => $upload_bytes) : 0;
+        $timeout += $SERVER_DOWNLOAD_TIMEOUT_SECONDS
+            if $has_downloads && (!$has_uploads || $timeout > 0);
         my $resp = $self->_call_persistent_session_server(
             {cmd => 'bulk_transfer', session_id => $self->{session_id}, payload => $payload},
-            $SERVER_UPLOAD_TIMEOUT_SECONDS + $SERVER_DOWNLOAD_TIMEOUT_SECONDS,
+            $timeout,
             'persistent bulk transfer');
         return $resp->{value} if $resp && ($resp->{status} // '') eq 'ok';
         return "PYTHON ERROR: " . ($resp->{error} // 'persistent bulk transfer error');
