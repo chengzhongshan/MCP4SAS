@@ -25,13 +25,23 @@ elif [ -x /usr/local/bin/brew ]; then
 fi
 
 log "Installing macOS packages"
-brew install curl cpanminus openjdk perl python
+brew install curl cpanminus perl python
 homebrew_prefix="$(brew --prefix)"
 export PATH="${homebrew_prefix}/opt/perl/bin:${homebrew_prefix}/opt/curl/bin:${homebrew_prefix}/bin:${PATH}"
 if [ -x "${homebrew_prefix}/bin/python3" ]; then
   MCP4SAS_PYTHON_BIN="${homebrew_prefix}/bin/python3"
   export MCP4SAS_PYTHON_BIN
 fi
+
+java_bin="$(resolve_unix_java_for_saspy || true)"
+if [ -z "$java_bin" ] || ! "$java_bin" -version >/dev/null 2>&1; then
+  log "Installing Eclipse Temurin 17 for SASPy"
+  brew install --cask temurin@17
+  java_home="$(/usr/libexec/java_home -v 17)" || die "Temurin 17 is installed but macOS could not locate its Java home"
+  java_bin="${java_home}/bin/java"
+fi
+"$java_bin" -version >/dev/null 2>&1 || die "Java runtime could not start: $java_bin"
+export SASPY_JAVA="$java_bin"
 
 PYTHON_BIN="$(find_python)" || die "Python >= 3.8 not found"
 create_python_venv "${PYTHON_BIN}"
