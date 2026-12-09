@@ -21,14 +21,20 @@ def guard_printto(code):
 '''
 
 class Runner:
-    def __init__(self,session_id=None,timeout=3600,cfgname=None,cfgfile=None,local_home=None,archive_transfers=True,skip_upload_if_same=True,backend_factory=Backend,timeout_grace_seconds=15,local_sas_macro_dir=None,auto_upload_timeout=True):
+    def __init__(self,session_id=None,timeout=3600,cfgname=None,cfgfile=None,local_home=None,archive_transfers=True,skip_upload_if_same=True,backend_factory=Backend,timeout_grace_seconds=15,local_sas_macro_dir=None,auto_upload_timeout=True,oda_macro_loading=None):
         env=dict(SAS_ODA_AUTOLOAD_MACROS=os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0'))
         if cfgname:
             env['SASPY_CFGNAME']=cfgname
         if cfgfile:
             env['SASPY_CFGFILE']=str(Path(cfgfile).resolve(strict=True))
         profile=cfgname or os.environ.get('SASPY_CFGNAME') or os.environ.get('SASPY_CONFIG_NAME') or 'oda'
+        self.oda=profile.lower()=='oda'
         self.autocall_dir,self.load_macros=windows_macro_policy(profile,local_sas_macro_dir)
+        if oda_macro_loading is not None:
+            if not self.oda or oda_macro_loading not in ('targeted','full'):
+                raise ValueError('Choose targeted or full macro loading with the oda SASPy profile')
+            self.load_macros=oda_macro_loading=='full'
+            env['SAS_ODA_AUTOLOAD_MACROS']='1' if self.load_macros else '0'
         self.backend=backend_factory(session_id=session_id,timeout=timeout,timeout_grace_seconds=timeout_grace_seconds,env=env,local_home=local_home)
         self.backend.auto_upload_timeout=auto_upload_timeout
         self.archive_transfers=archive_transfers
@@ -60,6 +66,9 @@ class Runner:
             processed=guard_printto(expand_code_paths(processed,self.local_home))
             if self.autocall_dir:
                 processed=windows_autocall_code(self.autocall_dir)+processed
+            elif self.oda and not self.load_macros and (plan.remote_macros or plan.macros):
+                setup=Path(__file__).resolve().parent.parent/'MCPDeps/sas_oda_autocall.sas'
+                processed=setup.read_text(encoding='utf-8')+'\n'+processed
             if submitted_path:
                 Path(submitted_path).write_text(processed,encoding='utf-8',newline='\n')
             response=self.backend.call('submit',code=processed,load_macros=self.load_macros)

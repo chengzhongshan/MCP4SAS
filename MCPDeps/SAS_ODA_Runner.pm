@@ -3834,14 +3834,14 @@ SAS
         my $required_check = lc($name) eq 'del_dir_recursive'
           ? "%if not %sysmacexist(Del_Dir_Recursive) %then %put ERROR: Remote Del_Dir_Recursive macro could not be loaded;\n"
           : '';
-        my $include_statement = $only_if_missing
-          ? qq{%if not %sysmacexist($name) %then %include "%superq(_pipeline_targeted_macro_path)";}
-          : qq{%include "%superq(_pipeline_targeted_macro_path)";};
+        my $skip_if_compiled = $only_if_missing
+          ? "%if %sysmacexist($name) %then %return;" : '';
         print STDERR "\nSASPy automatically preparing targeted remote macro loader\n",
                      "checking $primary (primary choice), then $fallback for: $name\n\n";
         $code .= qq{
 %macro _pipeline_load_macro_tmp;
 %local _pipeline_targeted_macro_path _pipeline_targeted_macro_error;
+$skip_if_compiled
 data _null_;
  length wanted entry \$256 root candidate selected \$4096 dirref fileref \$8 match_kind \$20;
  array roots[2] \$4096 _temporary_ ("$primary_dir" "$fallback_dir");
@@ -3901,7 +3901,7 @@ data _null_;
 run;
 %if &_pipeline_targeted_macro_error %then %return;
 %if %length(%superq(_pipeline_targeted_macro_path)) > 0 %then %do;
-    $include_statement
+    %include "%superq(_pipeline_targeted_macro_path)";
 %end;
 %mend;
 %_pipeline_load_macro_tmp;
@@ -4138,12 +4138,15 @@ sub _process_dependencies {
     my $macro_autoload_enabled = _autoload_macros_enabled() ? 1 : 0;
     my $use_windows_autocall = length(_windows_autocall_dir()) ? 1 : 0;
     my %defined_in_code = map { lc($_) => 1 } ($macro_code =~ /%macro\s+([A-Za-z_]\w*)\b/ig);
+    my @included_macro_calls;
     {
         # Definitions in a flat explicit %include also take precedence over
         # automatic fallback macros. No need to upload/replace them again.
         for my $path (@{$include_graph->{order}}) {
             my $view=SAS_Source_Analysis::macro_dependency_view($include_graph->{nodes}{$path}{text});
             $defined_in_code{lc $_}=1 for ($view =~ /%macro\s+([A-Za-z_]\w*)\b/ig);
+            push @included_macro_calls, ($view =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g)
+              unless $use_windows_autocall;
         }
     }
 
@@ -4168,7 +4171,7 @@ sub _process_dependencies {
 
     # A %name: token declares a macro jump label, not a macro invocation.
     my @potential_macros = $use_windows_autocall ? ()
-        : ($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g);
+        : (($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g), @included_macro_calls);
     my $header_includes = "";
     my @unresolved_macro_names;
     my %seen_macro_names;
@@ -4226,11 +4229,22 @@ sub _process_dependencies {
     }
 
     if (!$macro_autoload_enabled && !$use_windows_autocall) {
+        my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
+        my $needs_oda_autocall = lc($profile) eq 'oda'
+          && (@unresolved_macro_names || length $header_includes);
         my $targeted_remote_loader = $self->_build_targeted_remote_macro_loader(\@unresolved_macro_names);
         if (length $targeted_remote_loader) {
             $header_includes = $targeted_remote_loader . "\n" . $header_includes;
             my @expanded_targeted_names = _expanded_targeted_remote_macro_names(\@unresolved_macro_names);
             push @logs, "Injected targeted remote macro loader for: " . join(', ', @expanded_targeted_names);
+        }
+        if ($needs_oda_autocall) {
+            my $setup_path = File::Spec->catfile(dirname(abs_path(__FILE__)), 'sas_oda_autocall.sas');
+            open my $setup, '<:raw', $setup_path or die "Cannot read ODA autocall setup: $setup_path: $!\n";
+            my $setup_code = do { local $/; <$setup> };
+            close $setup;
+            $header_includes = $setup_code . "\n" . $header_includes;
+            push @logs, 'Enabled targeted SAS ODA autocall setup for ~/Macros when available.';
         }
     } elsif (@unresolved_macro_names) {
         my @explicit_remote = grep {lc($_) eq 'del_dir_recursive' || lc($_) eq 'macroparas'} @unresolved_macro_names;

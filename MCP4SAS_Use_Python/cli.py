@@ -288,6 +288,7 @@ See docs/RUNNER_CLI_PARITY.md for deliberate differences from Perl.
     p.add_argument('--saspy-cfgfile',default=os.environ.get('SASPY_CFGFILE') or (str(generated_config) if generated_config.is_file() else None),help='Path to a SASPy configuration file.')
     p.add_argument('--dir4local_sas_home',help='Local SAS HOME used for local SAS file actions and quoted paths.')
     p.add_argument('--local-sas-macro-dir',help='Windows SAS autocall folder for winlocal or winlocal_com.')
+    p.add_argument('--oda-macro-loading',choices=('targeted','full'),help='Choose targeted or full macro loading for SAS OnDemand.')
     p.add_argument('--classify-sas-log',help='Classify an existing SAS log without connecting.')
     p.add_argument('--run-timeout-seconds',type=int,default=None,help='Override the timeout for each SASPy backend operation; 0 disables it. The default gives large uploads extra time.')
     p.add_argument('--run-timeout-grace-seconds',type=int,default=int(os.environ.get('SAS_ODA_RUN_TIMEOUT_GRACE_SECONDS','15')),help='Wait after requesting backend termination before forcing it.')
@@ -377,13 +378,20 @@ def execute(args):
     if args.local_sas_macro_dir is not None and not windows_profile:
         raise ValueError('--local-sas-macro-dir requires winlocal or winlocal_com')
     autocall,autoload=windows_macro_policy(args.saspy_cfgname,args.local_sas_macro_dir)
+    if args.oda_macro_loading is not None:
+        if args.saspy_cfgname.lower()!='oda':
+            raise ValueError('--oda-macro-loading requires the oda SASPy profile')
+        autoload=args.oda_macro_loading=='full'
     if windows_profile and not autocall and (args.local_sas_macro_dir if args.local_sas_macro_dir is not None else os.environ.get('SAS_LOCAL_MACRO_DIR')):
         print('Windows SAS autocall library is unavailable; enabling the GitHub macro bootstrap.',file=sys.stderr)
     plan=Plan(code,args.file,args.macro_dir,args.upload_file,windows_autocall=bool(autocall),autoload_macros=autoload)
     analysis=plan.analysis
     advisories=source_analysis.open_code_macro_issues(code,analysis['masked'])+source_analysis.format_name_issues(code,analysis['masked'])+source_analysis.fileref_name_issues(code,analysis['masked'])
     if args.dry_run:
-        print(json.dumps(dict(dry_run=True,persistent=persistent,session_id=session_id,dependencies=plan.as_dict(),preflight=analysis['findings'],advisories=advisories),indent=2))
+        report=dict(dry_run=True,persistent=persistent,session_id=session_id,dependencies=plan.as_dict(),preflight=analysis['findings'],advisories=advisories)
+        if args.oda_macro_loading is not None:
+            report['oda_macro_loading']='full' if autoload else 'targeted'
+        print(json.dumps(report,indent=2))
         return 0
     # Format/fileref naming hints remain advisory; structural control errors use
     # the same default guard as the Perl runner. Never create a SAS session for
@@ -432,7 +440,7 @@ def execute(args):
     result=dict(log='',lst='',diagnostics=diagnostics.classify(''),advisories=advisories)
     code_exit=0
     try:
-        with Runner(session_id=session_id,timeout=timeout,timeout_grace_seconds=args.run_timeout_grace_seconds,cfgname=args.saspy_cfgname,cfgfile=args.saspy_cfgfile,local_home=local_home,archive_transfers=args.archive_transfers,skip_upload_if_same=args.skip_upload_if_same,local_sas_macro_dir=args.local_sas_macro_dir,auto_upload_timeout=auto_upload_timeout) as runner:
+        with Runner(session_id=session_id,timeout=timeout,timeout_grace_seconds=args.run_timeout_grace_seconds,cfgname=args.saspy_cfgname,cfgfile=args.saspy_cfgfile,local_home=local_home,archive_transfers=args.archive_transfers,skip_upload_if_same=args.skip_upload_if_same,local_sas_macro_dir=args.local_sas_macro_dir,auto_upload_timeout=auto_upload_timeout,oda_macro_loading=args.oda_macro_loading) as runner:
             if args.kill_saspy_sessions:
                 runner.close(force=True)
                 result['log']='NOTE: Selected Python SAS session closed. Other runtimes were not stopped.\n'

@@ -21,6 +21,7 @@ sub save{open my$f,'>:raw',$_[0] or die$!;print{$f}$_[1];close$f;}
 my $temp=tempdir('include-graph-XXXX',TMPDIR=>1,CLEANUP=>1);
 my $old=getcwd();chdir$temp or die$!;
 local$ENV{SAS_ODA_AUTOLOAD_MACROS}=0;
+local$ENV{SASPY_CFGNAME}='oda';
 make_path('with spaces','other');
 save('with spaces/parent.sas',q{%include 'child.sas'; %put PARENT_FINISHED;});
 save('with spaces/child.sas',q{%let fixture=42;});
@@ -40,6 +41,29 @@ my $with_macro=GraphRunner->new(batch_dependencies=>1,local_macro_dir=>$temp);
 my($macro_code)=$with_macro->_process_dependencies(q{%include 'with spaces/parent.sas'; %child_func;});
 unlike($macro_code,qr/wanted='child_func\.sas'/,'a definition supplied by explicit includes is not loaded again before its source statement');
 like($macro_code,qr{%include '/sas-home/parent\.sas'; %child_func;},'macro call remains after the explicit parent include');
+save('with spaces/explicit_parent.sas',q{%macro explicit_parent; %outside_fixture_helper; %outside_fixture_helper; %mend;});
+save('other/outside_fixture_helper.sas',q{%macro outside_fixture_helper; %oda_fixture_leaf; %mend;});
+my $external=GraphRunner->new(batch_dependencies=>1,local_macro_dir=>"$temp/other");
+my ($external_code,$external_log)=$external->_process_dependencies(
+    q{%include 'with spaces/explicit_parent.sas'; %explicit_parent;});
+my @external_uploads=map {basename($_->{local_path})} @{$external->{batches}[0]{uploads}};
+is_deeply(\@external_uploads,['explicit_parent.sas','outside_fixture_helper.sas'],
+    'call inside an explicit include stages its helper from the configured macro directory once');
+like($external_code,qr{%include "/sas-home/outside_fixture_helper\.sas";\s*%include '/sas-home/explicit_parent\.sas'; %explicit_parent;},
+    'helper is loaded before the original parent include and call');
+like($external_log,qr/Injected targeted remote macro loader for: oda_fixture_leaf/,
+    'a missing helper in the chain becomes a targeted ODA lookup');
+like($external_code,qr/options append=\(sasautos=.*?\).*?wanted='oda_fixture_leaf\.sas'/s,
+    'targeted ODA setup appends the autocall library before the source lookup');
+{
+    local $ENV{SASPY_CFGNAME}='winlocal';
+    local $ENV{SAS_LOCAL_MACRO_DIR}="$temp/other";
+    my $windows=GraphRunner->new(batch_dependencies=>1,local_macro_dir=>"$temp/other");
+    my ($windows_code)=$windows->_process_dependencies(q{%include 'with spaces/explicit_parent.sas'; %explicit_parent;});
+    my @windows_uploads=map {basename($_->{local_path})} @{$windows->{batches}[0]{uploads}};
+    is_deeply(\@windows_uploads,['explicit_parent.sas'],'Windows autocall leaves the helper in the selected library');
+    unlike($windows_code,qr/_mcp4sas_oda_autocall/,'Windows receives no ODA autocall setup');
+}
 my $sibling=GraphRunner->new(batch_dependencies=>1,local_macro_dir=>$temp);
 $sibling->{_dependency_source_dir}="$temp/with spaces";
 my($sibling_code)=$sibling->_process_dependencies(q{%include 'child.sas';});

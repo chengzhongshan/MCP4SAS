@@ -28,15 +28,34 @@ loaded. SAS ODA can precompile `DEBUG_MACRO` in `WORK.SASMAC1` while user macros
 in `~/Macros` remain absent. Therefore `_pipeline_debug_macro_exists=1` is a
 diagnostic observation only, not a valid bootstrap sentinel.
 
-For a new SAS ODA session:
+## Choose the SAS OnDemand macro-loading mode
 
-- run `importallmacros_ue` against the complete `~/Macros` directory;
-- cache the session as loaded only when that bootstrap reports success;
-- verify the macro requested by the submission after the full import;
-- conditionally include its source from `~` or `~/Macros` only if the requested
-  macro is still missing; and
-- keep that targeted include supplemental. It must not replace the complete
-  library import when the workflow depends on interconnected macros.
+- Use `oda_macro_loading: "targeted"` in MCP or `--oda-macro-loading targeted`
+  in the CLI when the script names its dependencies and helper filenames
+  follow Linux SAS autocall conventions. Direct targeted lookup checks exact
+  filenames and then case-insensitive matches. A helper loaded by SASAUTOS
+  needs a lowercase `macro_name.sas` filename matching its definition.
+- Use `oda_macro_loading: "full"` or `--oda-macro-loading full` for a vetted
+  legacy `~/Macros` library with mixed-case files, multiple definitions per
+  file, or dynamically selected helpers. `importallmacros_ue` includes the
+  actual files. Reuse one persistent session ID to amortize the first import.
+  Use a fresh session to test library edits or compare the modes independently.
+- Treat bootstrap success as evidence that the import ran. Verify the actual
+  parent and helper chain with a small invocation that exercises the relevant
+  branch. Full imports can execute open code and load competing definitions
+  from different files, so inspect the source when results depend on load order.
+- Keep preflight enabled. It follows resolvable local source and defers dynamic
+  dependencies to SAS. Read Dependency Logs, Macro Bootstrap Diagnostics, and
+  the SAS Log independently. Diagnose any unresolved invocation before retrying
+  a scientific submission that could already have written outputs.
+- For Windows SAS through SASPy, supply `local_sas_macro_dir` and let native
+  SAS resolve the library through `SASAUTOS`.
+
+When evaluating loader changes, measure the cold bootstrap separately from a
+warm submission and verify the same scientific result in both modes. Include
+a mixed-case filename, a secondary macro defined in the same file, and a
+runtime-selected helper. A definition index should retain the actual source
+paths and surface duplicate macro names for review.
 
 Do not report a targeted include as failed from inside the same wrapper macro
 that issued `%include`. Macro compilation can become visible only after that

@@ -7,6 +7,18 @@ tests when explicitly selecting that runtime.
 
 ## Offline checks
 
+The installation workflow runs ten macro-loading acceptance cases after each
+clean install. Run the same suite from the repository root with:
+
+```bash
+perl tests/test_oda_macro_loading.pl
+```
+
+The suite uses the installed `.venv-pipeline` Python by default. Set
+`PIPELINE_PYTHON_BIN` to check a different interpreter. The cases cover both
+CLI modes, nested includes, legacy filename lookup, compiled-macro reuse,
+Windows autocall delegation, and native Python parity without a SAS login.
+
 ```bash
 python -m unittest discover -s MCP4SAS_Use_Python/tests -v
 python tests/run_complete_suite.py --language python

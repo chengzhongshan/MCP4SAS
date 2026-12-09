@@ -147,6 +147,7 @@ my ($sas_oda_account, $sas_oda_password, $force_sas_oda_auth_prompt,
     $skip_sas_oda_auth_bootstrap, $check_sas_oda_login_only);
 my ($saspy_cfgname, $saspy_cfgfile, $dir4local_sas_home);
 my $local_sas_macro_dir;
+my $oda_macro_loading;
 my $classify_sas_log;
 my ($cli_sas_run_timeout_seconds, $cli_sas_run_timeout_grace_seconds, $disable_run_timeout);
 our $python_bin;
@@ -416,6 +417,7 @@ GetOptions(
     'saspy-cfgfile=s' => \$saspy_cfgfile,
     'dir4local_sas_home=s' => \$dir4local_sas_home,
     'local-sas-macro-dir=s' => \$local_sas_macro_dir,
+    'oda-macro-loading=s' => \$oda_macro_loading,
     'classify-sas-log=s' => \$classify_sas_log,
     'monitor-status-file=s' => \$monitor_status_file,
     'monitor-interval-seconds=i' => \$monitor_interval_seconds,
@@ -443,6 +445,12 @@ if (defined $macro_dir) {
 
 $ENV{SASPY_CFGNAME} = $saspy_cfgname if defined($saspy_cfgname) && length($saspy_cfgname);
 $ENV{SASPY_CFGFILE} = $saspy_cfgfile if defined($saspy_cfgfile) && length($saspy_cfgfile);
+if (defined $oda_macro_loading) {
+    my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
+    die "--oda-macro-loading requires the oda SASPy profile\n" unless lc($profile) eq 'oda';
+    die "--oda-macro-loading must be targeted or full\n" unless $oda_macro_loading =~ /\A(?:targeted|full)\z/;
+    $ENV{SAS_ODA_AUTOLOAD_MACROS} = $oda_macro_loading eq 'full' ? '1' : '0';
+}
 if (defined $local_sas_macro_dir) {
     my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
     die "--local-sas-macro-dir requires winlocal or winlocal_com\n"
@@ -1041,6 +1049,7 @@ Options:
                              Local profiles default to the HTML output directory.
                              Use the same explicit directory across persistent runs.
   --local-sas-macro-dir <dir> Use a Windows SAS autocall folder when available.
+  --oda-macro-loading <mode> Choose targeted or full macro loading for SAS OnDemand.
   --check-saspy-connection-only Alias for the selected-target login probe.
   --classify-sas-log <file>  Inspect an existing SAS log without connecting to ODA.
                              Space exhaustion returns JSON with retryable=false
@@ -1174,6 +1183,8 @@ if ($dry_run) {
     # Default session id when persistent mode is requested but none provided
     $session_id ||= "default_session" if $persistent;
     print "DRY-RUN: persistent=" . ($persistent ? 1 : 0) . " session_id=" . ($session_id // '(undef)') . "\n";
+    print "SAS OnDemand macro loading: $oda_macro_loading (SAS_ODA_AUTOLOAD_MACROS=$ENV{SAS_ODA_AUTOLOAD_MACROS})\n"
+      if defined $oda_macro_loading;
     print "$macro_dir_warning\n" if length $macro_dir_warning;
     exit 0;
 }

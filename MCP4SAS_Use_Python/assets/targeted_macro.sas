@@ -1,5 +1,6 @@
 %macro _pipeline_load_macro_tmp;
 %local _pipeline_targeted_macro_path _pipeline_targeted_macro_error;
+__SKIP_IF_COMPILED__
 data _null_;
  length wanted entry $256 root candidate selected $4096 dirref fileref $8 match_kind $20;
  array roots[2] $4096 _temporary_ ("__PRIMARY_DIR__" "__FALLBACK_DIR__");
@@ -59,7 +60,7 @@ data _null_;
 run;
 %if &_pipeline_targeted_macro_error %then %return;
 %if %length(%superq(_pipeline_targeted_macro_path)) > 0 %then %do;
-    __INCLUDE_STATEMENT__
+    %include "%superq(_pipeline_targeted_macro_path)";
 %end;
 %mend;
 %_pipeline_load_macro_tmp;

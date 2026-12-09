@@ -124,7 +124,7 @@ def rewrite_paths(code,mapping):
         code=code[:start]+value+code[end:]
     return code
 
-def targeted_loader(names):
+def targeted_loader(names, *, only_if_missing=False):
     expanded=[]
     for name in names:
         expanded.append('Del_Dir_Recursive' if name.casefold()=='del_dir_recursive' else name)
@@ -139,7 +139,16 @@ def targeted_loader(names):
             code.append('/* MCP4SAS portable macroparas fallback */\n'+read_source(portable))
             continue
         primary,fallback=('&_macro_home','&_home') if name.casefold()=='del_dir_recursive' else ('&_home','&_macro_home')
-        replacements=dict(PRIMARY_DIR=primary,FALLBACK_DIR=fallback,MACRO_NAME=name,INCLUDE_STATEMENT='%include "%superq(_pipeline_targeted_macro_path)";',REQUIRED_CHECK='%if not %sysmacexist(Del_Dir_Recursive) %then %put ERROR: Remote Del_Dir_Recursive macro could not be loaded;\n' if name.casefold()=='del_dir_recursive' else '')
+        replacements=dict(
+            PRIMARY_DIR=primary,
+            FALLBACK_DIR=fallback,
+            MACRO_NAME=name,
+            REQUIRED_CHECK=(
+                '%if not %sysmacexist(Del_Dir_Recursive) %then %put ERROR: Remote Del_Dir_Recursive macro could not be loaded;\n'
+                if name.casefold()=='del_dir_recursive' else ''
+            ),
+            SKIP_IF_COMPILED=f'%if %sysmacexist({name}) %then %return;' if only_if_missing else '',
+        )
         code.append(re.sub(r'__([A-Z_]+)__',lambda m:replacements[m[1]],template))
     return ('%let _home=%sysfunc(pathname(HOME));\n%let _macro_home=%sysfunc(pathname(HOME))/Macros;\n'+'\n'.join(code)) if code else ''
 
@@ -262,7 +271,7 @@ class Plan:
             else:
                 local=path
             staged.append(dict(local_path=str(local),skip_if_same=skip_if_same and path not in self.texts))
-        header=targeted_loader(self.remote_macros)
+        header=targeted_loader(self.remote_macros,only_if_missing=self.autoload_macros)
         for path in self.macros:
             remote=home.rstrip('/')+'/'+path.name
             header+='\n%include "'+remote.replace('"','""')+'";\n'

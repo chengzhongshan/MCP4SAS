@@ -66,7 +66,7 @@ class Jobs:
         for key in ('archive_transfers','skip_upload_if_same','cleanup_empty_output_dir'):
             if key in args and not truth(args[key]):
                 argv+=['--no-'+key.replace('_','-')]
-        for key in ('delete_dir','dir4listing','saspy_cfgname','saspy_cfgfile','run_timeout_seconds','classify_sas_log','macro_dir','local_sas_macro_dir'):
+        for key in ('delete_dir','dir4listing','saspy_cfgname','saspy_cfgfile','run_timeout_seconds','classify_sas_log','macro_dir','local_sas_macro_dir','oda_macro_loading'):
             if args.get(key) is not None:
                 argv+=['--'+key.replace('_','-'),str(args[key])]
         for key in ('delete_directory_dry_run','check_saspy_connection_only','no_run_timeout','kill_saspy_sessions'):

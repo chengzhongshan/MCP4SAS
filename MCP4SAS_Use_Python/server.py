@@ -1,5 +1,6 @@
 """MCP server using the official Python SDK; stdio or loopback Streamable HTTP."""
 import argparse
+from typing import Literal
 from urllib.parse import urlparse
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult,TextContent
@@ -42,6 +43,7 @@ def create_server(host='127.0.0.1',port=8081,job_root=None):
         cleanup_empty_output_dir:bool|str=True,persistent:bool|str=True,session_id:str='mysession',
         saspy_cfgname:str|None=None,saspy_cfgfile:str|None=None,macro_dir:str|None=None,
         dir4local_sas_home:str|None=None,local_sas_macro_dir:str|None=None,check_saspy_connection_only:bool=False,
+        oda_macro_loading:Literal['targeted','full']|None=None,
         run_timeout_seconds:int|None=None,no_run_timeout:bool=False,kill_saspy_sessions:bool=False,
         pid:int|None=None,wait_seconds:float=20,max_log_chars:int=16000,
     )->CallToolResult:
@@ -50,6 +52,7 @@ def create_server(host='127.0.0.1',port=8081,job_root=None):
         Waits up to 20 seconds for verified completion; longer jobs return a PID.
         Set wait_seconds=0 for immediate background delivery. Full logs are saved;
         max_log_chars limits the returned excerpt (0 requests the full log).
+        oda_macro_loading selects targeted or full-library loading for SAS OnDemand.
         Credentials belong in a private terminal/config,
         never in AI chat. SAS-supplied macro functions do not trigger uploads.
         """

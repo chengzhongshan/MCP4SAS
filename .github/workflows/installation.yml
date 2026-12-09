@@ -40,6 +40,8 @@ jobs:
           else
             bash install/install_macos.sh 2>&1 | tee install.log
           fi
+      - name: Run ten macro-loading acceptance cases
+        run: perl tests/test_oda_macro_loading.pl
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -79,6 +81,8 @@ jobs:
           & $bash -lc 'cd "$MCP4SAS_CYGWIN_REPO" && set -o pipefail && bash tests/test_cygwin_prerequisites.sh && bash tests/test_installer_perl_deps.sh && bash tests/test_saspy_iom_classpath.sh && perl tests/test_java_setup_help.pl && perl tests/test_oda_credential_guidance.pl && perl tests/test_runner_preflight_parity.pl && MCP4SAS_SKIP_CYGWIN_SETUP=1 bash install/install_cygwin.sh 2>&1 | tee install.log'
           $installExit = $LASTEXITCODE
           if ($installExit -ne 0) { exit $installExit }
+          & $bash -lc 'cd "$MCP4SAS_CYGWIN_REPO" && perl tests/test_oda_macro_loading.pl'
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -110,6 +114,8 @@ jobs:
           perl tests/test_oda_credential_guidance.pl
           perl tests/test_runner_preflight_parity.pl
           bash install/install_conda.sh 2>&1 | tee install.log
+      - name: Run ten macro-loading acceptance cases
+        run: perl tests/test_oda_macro_loading.pl
       - uses: actions/upload-artifact@v7
         if: always()
         with:
