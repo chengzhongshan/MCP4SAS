@@ -37,7 +37,13 @@ use SAS_Source_Analysis;
 
 my $root = abs_path("$Bin/..");
 my $scratch = tempdir('mcp4sas-macro-loading-XXXXXX', TMPDIR => 1, CLEANUP => 1);
-my $python = $ENV{PIPELINE_PYTHON_BIN} || "$root/.venv-pipeline/bin/python";
+my $python = $ENV{PIPELINE_PYTHON_BIN};
+if (!$python && open(my $record, '<', "$root/.venv-pipeline/.python-bin")) {
+    $python = <$record> // '';
+    $python =~ s/[\r\n]+\z//;
+    close $record or die $!;
+}
+$python ||= "$root/.venv-pipeline/bin/python";
 chdir $root or die $!;
 local $ENV{SASPY_CFGNAME} = 'oda';
 local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '0';

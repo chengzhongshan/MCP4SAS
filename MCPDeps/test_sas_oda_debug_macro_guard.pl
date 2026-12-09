@@ -83,10 +83,7 @@ die "Standalone server caches a failed macro bootstrap as loaded\n"
     unless $server =~ /session_macros_loaded\[session_id\]\s*=\s*bootstrap_ok\s*==\s*'1'/;
 die "One-shot session caches a failed macro bootstrap as loaded\n"
     unless $runner =~ /session_obj\._macros_loaded\s*=\s*bootstrap_ok\s*==\s*'1'/;
-die "Requested macros are not conditionally restored after the all-macro import\n"
-    unless $runner =~ /%if not %sysmacexist\(\$name\) %then %include/;
-# Check behavior rather than requiring one exact spelling of the grep predicate.
-# Adding a second supplemental macro must not break an otherwise valid install.
+# Check the generated fallback used by a real full-mode submission.
 {
     local $ENV{SAS_ODA_AUTOLOAD_MACROS}=1;
     my $directory=tempdir(CLEANUP=>1);
@@ -96,6 +93,8 @@ die "Requested macros are not conditionally restored after the all-macro import\
     die "Del_Dir_Recursive lacks its supplemental post-bootstrap loader\n"
         unless $logs =~ /Injected targeted remote macro loader for:.*Del_Dir_Recursive/i
             && $processed =~ /Del_Dir_Recursive\.sas/i;
+    die "Requested macros are not conditionally restored after the all-macro import\n"
+        unless $processed =~ /%if %sysmacexist\(Del_Dir_Recursive\) %then %return;\s*data _null_;.*?%include "%superq\(_pipeline_targeted_macro_path\)";/s;
     die "Portable macroparas lacks its supplemental post-bootstrap loader\n"
         unless $processed =~ /%macro macroparas\(/i;
 }

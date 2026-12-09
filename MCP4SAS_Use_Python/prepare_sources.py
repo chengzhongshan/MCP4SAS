@@ -42,8 +42,10 @@ def main():
     runner = original('MCPDeps/SAS_ODA_Runner.pm').decode()
     loader = runner[runner.index('sub _build_targeted_remote_macro_loader'):runner.index('sub _expanded_targeted_remote_macro_names')]
     loader = loader.split('$code .= qq{\n',1)[1].rsplit('\n};',1)[0]
-    for old,new in [('primary_dir','PRIMARY_DIR'),('fallback_dir','FALLBACK_DIR'),('include_statement','INCLUDE_STATEMENT'),('required_check','REQUIRED_CHECK'),('name','MACRO_NAME')]:
+    for old,new in [('primary_dir','PRIMARY_DIR'),('fallback_dir','FALLBACK_DIR'),('required_check','REQUIRED_CHECK'),('name','MACRO_NAME')]:
         loader = loader.replace('$'+old,'__'+new+'__')
+    loader = loader.replace('\ndata _null_;', '\n__SKIP_IF_COMPILED__\ndata _null_;', 1)
+    loader = loader.replace('$include_statement', '%include "%superq(_pipeline_targeted_macro_path)";')
     (assets/'targeted_macro.sas').write_text(loader.replace('\\$','$')+'\n',encoding='utf-8')
     sources['MCPDeps/SAS_ODA_Runner.pm'] = hashlib.sha256(runner.encode()).hexdigest()
     sources['MCPDeps/SAS_ODA_Directory_Cleanup.pm'] = hashlib.sha256(directory.encode()).hexdigest()
