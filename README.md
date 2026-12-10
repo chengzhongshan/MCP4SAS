@@ -410,9 +410,10 @@ cd MCP4SAS
 bash install/install_macos.sh
 ```
 
-The macOS installer uses Homebrew for Perl and Python. It reuses a working
-Java runtime or installs the Eclipse Temurin 17 cask, which supports both
-Apple silicon and Intel Macs.
+The macOS installer uses the available Perl, curl, and Python 3.10 or newer.
+If it cannot find a Python with virtual environment support, it installs a
+prebuilt package from python.org for Apple silicon and Intel Macs. It reuses
+a working Java runtime or installs Eclipse Temurin 17 through Homebrew.
 
 ### Windows with Cygwin
 

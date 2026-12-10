@@ -27,6 +27,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.13'
       - name: Install from scratch
         run: |
           set -o pipefail
@@ -38,7 +42,7 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo bash install/install_ubuntu.sh 2>&1 | tee install.log
           else
-            bash install/install_macos.sh 2>&1 | tee install.log
+            MCP4SAS_PYTHON_BIN="$(command -v python3)" bash install/install_macos.sh 2>&1 | tee install.log
           fi
       - name: Run ten macro-loading acceptance cases
         run: perl tests/test_oda_macro_loading.pl
