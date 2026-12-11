@@ -47,6 +47,9 @@ def expand_code_paths(code, home):
         literal = code[span['start']:span['end']]
         quote,body = literal[0],literal[1:-1]
         if body == '~' or body.startswith(('~/','~\\')):
+            before = analysis['masked'][:span['start']]
+            if re.search(r'\b(?:separated\s+by|dlm(?:str)?\s*=)\s*\Z', before, re.I):
+                continue
             prefix = home.replace(quote,quote+quote) if quote == "'" else '%superq(PIPELINE_SAS_HOME)'
             code = code[:span['start']]+quote+prefix+body[1:]+quote+code[span['end']:]
     return code

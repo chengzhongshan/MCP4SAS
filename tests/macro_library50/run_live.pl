@@ -6,10 +6,12 @@ use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use File::Path qw(make_path);
 use FindBin qw($Bin);
+use lib $Bin;
 use Getopt::Long qw(GetOptions);
 use IO::Socket::INET;
 use JSON::PP;
 use Mojo::UserAgent;
+use SAS_Sample_Audit;
 use Time::HiRes qw(time sleep);
 
 my ($out, $library, $config, $only, $live);
@@ -18,10 +20,10 @@ my $round = 1;
 GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size, 'round=i' => \$round)
     or die "Invalid options\n";
-$batch_size //= $round == 3 ? 25 : 5;
-my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --library MACROS --config WINLOCAL_CONFIG [--round 1|2|3] [--only ID,ID] [--batch-size N]\n"
-    unless $live && $out && $library && $config && $batch_size > 0 && $round >= 1 && $round <= @catalog_files;
+$batch_size //= (5, 5, 25, 20)[$round-1];
+my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl);
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --config WINLOCAL_CONFIG [--library MACROS] [--round 1|2|3|4] [--only ID,ID] [--batch-size N]\n"
+    unless $live && $out && ($round == 4 || $library) && $config && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files;
 
 my $repo = abs_path("$Bin/../..");
 my @catalogs;
@@ -31,23 +33,28 @@ for my $file (@catalog_files[0 .. $round-1]) {
     push @catalogs, $catalog;
 }
 my $cases = pop @catalogs;
-my %primary = map { lc($_->{macro}) => 1 } @$cases;
-my $historical_pattern = '(' . join('|', sort keys %primary) . ')';
-open my $prior, '-|', 'git', '-C', sas_path($repo), 'grep', '-oihwIE', $historical_pattern,
-    '--', 'tests', 'examples', 'tools', 'MCP4SAS_Use_Python', ':(exclude)tests/macro_library50/**' or die $!;
 my %seen;
-while (<$prior>) {
-    s/[\r\n]+\z//;
-    $seen{lc $_} = 1;
+my $sample_audit;
+if ($round == 4) {
+    $sample_audit = SAS_Sample_Audit::check_cases($repo, sas_path($repo), $cases, \@catalogs);
+} else {
+    my %primary = map { lc($_->{macro}) => 1 } @$cases;
+    my $historical_pattern = '(' . join('|', sort keys %primary) . ')';
+    open my $prior, '-|', 'git', '-C', sas_path($repo), 'grep', '-oihwIE', $historical_pattern,
+        '--', 'tests', 'examples', 'tools', 'MCP4SAS_Use_Python', ':(exclude)tests/macro_library50/**' or die $!;
+    while (<$prior>) {
+        s/[\r\n]+\z//;
+        $seen{lc $_} = 1;
+    }
+    close $prior;
+    die "Could not audit the historical test corpus\n" if $? != 0 && $? != 256;
+    for my $catalog (@catalogs) {
+        $seen{$_} = 1 for grep { $primary{$_} } map { lc $_->{macro} } @$catalog;
+    }
+    # ML42 through ML44 add new inputs and file export to the earlier pivot coverage.
+    my @unexpected = grep { $round != 1 || $_ ne 'longdsd2matlabmatrix' } sort keys %seen;
+    die "Review newly discovered historical macro coverage: @unexpected\n" if @unexpected;
 }
-close $prior;
-die "Could not audit the historical test corpus\n" if $? != 0 && $? != 256;
-for my $catalog (@catalogs) {
-    $seen{$_} = 1 for grep { $primary{$_} } map { lc $_->{macro} } @$catalog;
-}
-# ML42 through ML44 add new inputs and file export to the earlier pivot coverage.
-my @unexpected = grep { $round != 1 || $_ ne 'longdsd2matlabmatrix' } sort keys %seen;
-die "Review newly discovered historical macro coverage: @unexpected\n" if @unexpected;
 
 my %available = map { $_->{id} => 1 } @$cases;
 my %selected = $only ? map { $_ => 1 } split /,/, $only : %available;
@@ -56,8 +63,9 @@ my @selected = grep { $selected{$_->{id}} } @$cases;
 die "No cases selected\n" unless @selected;
 
 my $cfg = abs_path($config);
-my $macros = abs_path($library);
-die "Configuration file and SAS macro directory must exist\n" unless $cfg && -f $cfg && $macros && -d $macros;
+my $macros = $library ? abs_path($library) : undef;
+die "SASPy configuration file must exist\n" unless $cfg && -f $cfg;
+die "SAS macro directory must exist\n" if $library && (!$macros || !-d $macros);
 my $target = File::Spec->file_name_is_absolute($out) || $out =~ m{^[A-Za-z]:[/\\]}
     ? $out : File::Spec->rel2abs($out);
 mkdir $target or die "Output directory must be new: $target: $!\n";
@@ -163,7 +171,7 @@ for my $case (@selected) {
 push @batches, [@batch] if @batch;
 
 my $json = JSON::PP->new->canonical->pretty;
-my $library_win = sas_path($macros);
+my $library_win = $macros ? sas_path($macros) : undef;
 my $cfg_win = sas_path($cfg);
 my @results;
 $| = 1;
@@ -180,7 +188,9 @@ for my $batch (@batches) {
     my $code = join "\n", map { $_->{source} } @$batch;
     $code = "ods exclude all;\n$code" if $round == 3;
     my ($first_case_number) = $batch->[0]{id} =~ /^(?:ML)(\d+)$/;
-    my $file_submission = $round == 2 || ($round == 3 && int(($first_case_number - 101) / 25) % 2 == 0);
+    my $file_submission = $round == 2
+        || ($round == 3 && int(($first_case_number - 101) / 25) % 2 == 0)
+        || ($round == 4 && int(($first_case_number - 601) / 20) % 2 == 0);
     my $input = $code;
     if ($file_submission) {
         my $program_path = "$target/$label source.sas";
@@ -189,8 +199,9 @@ for my $batch (@batches) {
     }
     my $out_log = "$target/$label.log";
     my %arguments = (sas_codes_or_file => $input, saspy_cfgname => 'winlocal', saspy_cfgfile => $cfg_win,
-        local_sas_macro_dir => $library_win, wait_seconds => ($round > 1 ? 0 : 20), max_log_chars => 0,
+        wait_seconds => ($round > 1 ? 0 : 20), max_log_chars => 0,
         run_timeout_seconds => 120, persistent => 'false', output_file => sas_path($out_log));
+    $arguments{local_sas_macro_dir} = $library_win if defined $library_win;
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
     my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
@@ -215,7 +226,7 @@ for my $batch (@batches) {
     for my $case (@$batch) {
         my $id = $case->{id};
         my @not_found;
-        for my $macro ($case->{macro}, @{$case->{helpers} || []}) {
+        for my $macro (grep { length } $case->{macro}, @{$case->{helpers} || []}) {
             push @not_found, $macro unless macro_loaded_from_library($runtime, $library_win, $macro);
         }
         my $completed = $runtime =~ /^MCP4SAS_LIBRARY_PASS=\Q$id\E\s*$/m;
@@ -234,11 +245,14 @@ for my $batch (@batches) {
             source_sha256 => sha256_hex($case->{source}), job_polls => $polls,
             expected_sha256 => sha256_hex($case->{expected}),
             input_mode => $file_submission ? 'file' : 'inline',
+            ($round == 4 ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
             ($stage ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }
     save("$target/results.json", $json->encode({ execution => 'Perl server.pl via Windows SASPy', round => $round,
-        submission_method => ('inline SAS source', 'Windows SAS file path', 'Windows SAS file path or inline SAS source')[$round-1],
+        submission_method => $round == 1 ? 'inline SAS source'
+            : $round == 2 ? 'Windows SAS file path' : 'Windows SAS file path or inline SAS source',
+        ($sample_audit ? (sample_audit => $sample_audit) : ()),
         historical_primary_macros => [sort keys %seen], explicit_local_home_advertised =>
             $tool->{inputSchema}{properties}{dir4local_sas_home} ? JSON::PP::true : JSON::PP::false,
         results => \@results }));

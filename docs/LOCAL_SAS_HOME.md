@@ -43,8 +43,8 @@ For computed paths or macro parameters, use `%superq(PIPELINE_SAS_HOME)` or
 `%sysfunc(pathname(HOME))`. The runner does not rewrite arbitrary unquoted SAS
 expressions or source files loaded at runtime by `%include`; those files can
 use these HOME values directly. Ordinary SAS string values beginning with the
-same quoted shorthand are also expanded. WORK datasets keep their normal SAS
-session lifetime.
+same shorthand are also expanded. Quoted delimiters in `SEPARATED BY`, `DLM=`,
+and `DLMSTR=` stay literal. WORK datasets keep their normal SAS session lifetime.
 
 ## Windows SAS from Cygwin
 

@@ -90,6 +90,8 @@ sub expand_code_paths {
         my $quote = substr($literal, 0, 1);
         my $body = substr($literal, 1, length($literal)-2);
         next unless $body =~ m{\A~(?:[/\\]|\z)};
+        my $before = substr($analysis->{masked}, 0, $span->{start});
+        next if $before =~ /\b(?:separated\s+by|dlm(?:str)?\s*=)\s*\z/i;
         my $prefix = $home;
         $prefix =~ s/\Q$quote\E/$quote$quote/g;
         # Double-quoted paths must not turn & or % in a directory name into

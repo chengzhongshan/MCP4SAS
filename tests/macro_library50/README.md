@@ -1,4 +1,4 @@
-# Windows SAS macro library validation through the Perl MCP server
+# Windows SAS validation through the Perl MCP server
 
 ## Round 1
 
@@ -89,3 +89,26 @@ name length, and two-sided Z-score precision. From a copy of the library root,
 apply the [round 3 library patch](library-corrections_round3.patch) with
 `git apply --ignore-space-change PATCH` and point `--library` to the copy's
 `Macros` directory to reproduce the corrected runs.
+
+## Round 4
+
+ML601 through ML1100 are original cases inspired by the online sample
+collection. Each technique has 20 cases with independent Perl expectations.
+The catalog identifies the sample title for each case and uses synthetic
+records. The audit compares normalized SAS programs with the 600 preceding
+generated cases and the tracked SAS programs before submitting any jobs.
+
+```bash
+export PIPELINE_PYTHON_BIN="$(cygpath -am "$USERPROFILE/anaconda3/python.exe")"
+perl tests/macro_library50/run_live.pl --live --round 4 \
+  --config "$(cygpath -am "$USERPROFILE/sascfg_winlocal_sasjava.py")" \
+  --out "${TMPDIR:-/tmp}/mcp4sas-online-samples-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+The default batch size is 20. The full suite alternates Windows `.sas` paths
+and inline requests, with asynchronous MCP status polling in both modes.
+The tests caught a local HOME rewrite that treated a quoted SQL `~` separator
+as a path. The regression keeps the literal separator while expanding paths
+such as `~/report.txt`.
+The [round 4 results](results_round4.json) record the audit, sample titles,
+and evidence for each case.
