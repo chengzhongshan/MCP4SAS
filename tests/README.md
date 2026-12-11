@@ -43,8 +43,8 @@ These commands use your configured SAS account. Review the fixtures before using
 them against a different target. Credentials stay in private SASPy configuration
 and auth files, never in the command or the committed test artifacts.
 
-[Windows SAS validation](macro_library50/README.md) covers 1,100 cases through
-the Perl MCP server, including a 500-case round inspired by online SAS samples.
+[Windows SAS validation](macro_library50/README.md) covers 1,600 cases through
+the Perl MCP server, including two 500-case rounds inspired by online SAS samples.
 
 ```bash
 python tests/run_live_library500.py --live --round 1

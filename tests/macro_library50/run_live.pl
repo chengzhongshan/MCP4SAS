@@ -20,10 +20,10 @@ my $round = 1;
 GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size, 'round=i' => \$round)
     or die "Invalid options\n";
-$batch_size //= (5, 5, 25, 20)[$round-1];
-my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --config WINLOCAL_CONFIG [--library MACROS] [--round 1|2|3|4] [--only ID,ID] [--batch-size N]\n"
-    unless $live && $out && ($round == 4 || $library) && $config && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files;
+$batch_size //= (5, 5, 25, 20, 20)[$round-1];
+my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl cases_online_samples_round2.pl);
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --config WINLOCAL_CONFIG [--library MACROS] [--round 1|2|3|4|5] [--only ID,ID] [--batch-size N]\n"
+    unless $live && $out && ($round >= 4 || $library) && $config && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files;
 
 my $repo = abs_path("$Bin/../..");
 my @catalogs;
@@ -35,7 +35,7 @@ for my $file (@catalog_files[0 .. $round-1]) {
 my $cases = pop @catalogs;
 my %seen;
 my $sample_audit;
-if ($round == 4) {
+if ($round >= 4) {
     $sample_audit = SAS_Sample_Audit::check_cases($repo, sas_path($repo), $cases, \@catalogs);
 } else {
     my %primary = map { lc($_->{macro}) => 1 } @$cases;
@@ -174,6 +174,7 @@ my $json = JSON::PP->new->canonical->pretty;
 my $library_win = $macros ? sas_path($macros) : undef;
 my $cfg_win = sas_path($cfg);
 my @results;
+my $submission_timeout = $round == 5 ? 240 : 120;
 $| = 1;
 print "Starting ", scalar(@selected), " novel cases in ", scalar(@batches), " SAS submissions. Results: $target\n";
 for my $batch (@batches) {
@@ -187,10 +188,11 @@ for my $batch (@batches) {
     }
     my $code = join "\n", map { $_->{source} } @$batch;
     $code = "ods exclude all;\n$code" if $round == 3;
+    $code = "ods graphics off;\n$code" if $round == 5;
     my ($first_case_number) = $batch->[0]{id} =~ /^(?:ML)(\d+)$/;
     my $file_submission = $round == 2
         || ($round == 3 && int(($first_case_number - 101) / 25) % 2 == 0)
-        || ($round == 4 && int(($first_case_number - 601) / 20) % 2 == 0);
+        || ($round >= 4 && int(($first_case_number - 601) / 20) % 2 == 0);
     my $input = $code;
     if ($file_submission) {
         my $program_path = "$target/$label source.sas";
@@ -200,13 +202,13 @@ for my $batch (@batches) {
     my $out_log = "$target/$label.log";
     my %arguments = (sas_codes_or_file => $input, saspy_cfgname => 'winlocal', saspy_cfgfile => $cfg_win,
         wait_seconds => ($round > 1 ? 0 : 20), max_log_chars => 0,
-        run_timeout_seconds => 120, persistent => 'false', output_file => sas_path($out_log));
+        run_timeout_seconds => $submission_timeout, persistent => 'false', output_file => sas_path($out_log));
     $arguments{local_sas_macro_dir} = $library_win if defined $library_win;
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
     my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
     my $state = $response->{structuredContent};
-    my $deadline = $started + 150;
+    my $deadline = $started + $submission_timeout + 30;
     my $polls = 0;
     while (($state->{status} // '') eq 'RUNNING' && time < $deadline) {
         sleep 2;
@@ -245,7 +247,7 @@ for my $batch (@batches) {
             source_sha256 => sha256_hex($case->{source}), job_polls => $polls,
             expected_sha256 => sha256_hex($case->{expected}),
             input_mode => $file_submission ? 'file' : 'inline',
-            ($round == 4 ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
+            ($round >= 4 ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
             ($stage ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }

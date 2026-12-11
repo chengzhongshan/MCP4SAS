@@ -112,3 +112,18 @@ as a path. The regression keeps the literal separator while expanding paths
 such as `~/report.txt`.
 The [round 4 results](results_round4.json) record the audit, sample titles,
 and evidence for each case.
+
+## Round 5
+
+ML1101 through ML1600 add 500 cases inspired by 18 online sample files. The
+catalog pairs 25 techniques with 20 parameterized inputs each. It includes
+indexed `MODIFY`, integrity constraints, temporary arrays, report columns,
+catalog search order, and independently checked statistical results for
+linear models, logistic regression, paired tests, and survival analysis.
+
+Use the Round 4 command with `--round 5` and a new output directory. The runner
+checks normalized sources against all 1,100 earlier catalog cases and the
+tracked SAS programs. This round turns off ODS graphics and allows four minutes
+per batch for model fitting and ODS table capture. The
+[round 5 results](results_round5.json) record the sample titles, audit, and
+verified result of each case.

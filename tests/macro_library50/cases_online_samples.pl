@@ -4,54 +4,12 @@ use File::Basename qw(dirname);
 use lib dirname(__FILE__);
 use List::Util qw(sum);
 use POSIX qw(floor);
-use SAS_Macro_Cases;
+use SAS_Sample_Cases qw(sample_catalog lit table collect assigned);
 
-my ($cases, $record) = SAS_Macro_Cases::catalog(601);
+my ($cases, $sample_family) = sample_catalog(601);
 
 # These fixtures use original data and independent Perl oracles. Sample titles
 # identify the techniques consulted when designing each family.
-sub sample_family {
-    my ($technique, $reference, $make) = @_;
-    for my $variant (1 .. 5) {
-        for my $shape (0 .. 3) {
-            my ($title, $program, $expected) = $make->($shape, $variant);
-            $record->('', "$title (input $variant)", $program, $expected,
-                technique => $technique, reference => "$reference.txt");
-        }
-    }
-}
-
-sub lit {
-    my ($value) = @_;
-    $value =~ s/'/''/g;
-    return "'$value'";
-}
-
-sub table {
-    my ($suffix, $attributes, @assignments) = @_;
-    return join "\n", "data work.\@id\@_$suffix;", $attributes,
-        (map { "$_; output;" } @assignments), 'stop;', 'run;', '';
-}
-
-sub collect {
-    my ($suffix, $expression, $order) = @_;
-    return <<"SAS";
-proc sql noprint;
-    select $expression into :mcp_observed separated by '~'
-        from work.\@id\@_$suffix order by $order;
-quit;
-SAS
-}
-
-sub assigned {
-    my ($expression) = @_;
-    return <<"SAS";
-data _null_;
-    call symputx('mcp_observed',$expression,'G');
-run;
-SAS
-}
-
 my $external = 'Reading External Data Files Using SAS Examples Handbook';
 my $functions = 'SAS Functions by Example';
 my $cleaning = "Cody's Data Cleaning Techniques Using SAS Software";
@@ -59,7 +17,7 @@ my $sql = 'The Essential PROC SQL Handbook for SAS Users';
 my $combine = 'Combining and Modifying SAS Data Sets Examples, Version 6, First Edition';
 my $ods = 'Output Delivery System The Basics';
 
-sample_family('multi_character_dsd', 'SAS Programming by Example', sub {
+$sample_family->('multi_character_dsd', 'SAS Programming by Example', sub {
     my ($shape, $v) = @_;
     my @tests = (
         ['::', qq{${v}::"batch::A"::10}, 'batch::A', 10],
@@ -80,7 +38,7 @@ run;
 SAS
 });
 
-sample_family('literal_column_pointer', $external, sub {
+$sample_family->('literal_column_pointer', $external, sub {
     my ($shape, $v) = @_;
     my @badges = ('rate=', 'cost:', 'score@', 'n!');
     my @prefixes = ('header', 'x median', 'row details', 'n notice');
@@ -97,7 +55,7 @@ run;
 SAS
 });
 
-sample_family('bounded_trailing_hold', $external, sub {
+$sample_family->('bounded_trailing_hold', $external, sub {
     my ($shape, $v) = @_;
     my @physical = ('99 90', "$v " . ($v+1), ($v+2) . ' ' . ($v+3) . ' ' . ($v+4), ($v+5) . ' ' . ($v+6), '98 90');
     my @ranges = ([2,2], [2,3], [3,4], [4,4]);
@@ -116,7 +74,7 @@ run;
 SAS
 });
 
-sample_family('short_fixed_columns', $external, sub {
+$sample_family->('short_fixed_columns', $external, sub {
     my ($shape, $v) = @_;
     my @fields = (['ABCDE', 10+$v], ['AB', '.'], ['ABCDE', $v], ['', '.']);
     my ($text, $number) = @{$fields[$shape]};
@@ -135,7 +93,7 @@ run;
 SAS
 });
 
-sample_family('actual_record_length', $external, sub {
+$sample_family->('actual_record_length', $external, sub {
     my ($shape, $v) = @_;
     my @body = ("alpha$v", "a  b$v", "note; $v", "x-y:$v");
     my $text = $body[$shape];
@@ -159,7 +117,7 @@ filename samples clear;
 SAS
 });
 
-sample_family('quiet_conversion_status', $cleaning, sub {
+$sample_family->('quiet_conversion_status', $cleaning, sub {
     my ($shape, $v) = @_;
     my @raw = ("-${v}.5", "${v}x", '.A', "${v}E2");
     my @converted = (-$v-.5, '.', 'A', 100*$v);
@@ -173,7 +131,7 @@ run;
 SAS
 });
 
-sample_family('quoted_scan_slots', $functions, sub {
+$sample_family->('quoted_scan_slots', $functions, sub {
     my ($shape, $v) = @_;
     my @data = (
         [qq{left|"inside|$v"|right}, 2, "inside|$v", 3],
@@ -188,7 +146,7 @@ cats(countw($value,'|','qm'),':',coalescec(dequote(scan($value,$position,'|','qm
 SAS
 });
 
-sample_family('verify_and_suffix', $cleaning, sub {
+$sample_family->('verify_and_suffix', $cleaning, sub {
     my ($shape, $v) = @_;
     my @tests = (["AA${v}X$v", 'A0123456789'], ["${v}ZZ", '0123456789'], ["AA$v", 'A0123456789'], ["AA-$v", 'A0123456789']);
     my ($raw, $allow) = @{$tests[$shape]};
@@ -210,7 +168,7 @@ run;
 SAS
 });
 
-sample_family('compress_keep_classes', $functions, sub {
+$sample_family->('compress_keep_classes', $functions, sub {
     my ($shape, $v) = @_;
     my $raw = "A$v-b! " . ($v*2) . '_C';
     my @modes = ('kd','ka','kad','das');
@@ -220,7 +178,7 @@ sample_family('compress_keep_classes', $functions, sub {
     return ('Apply COMPRESS character classes with keep or remove semantics', assigned("compress('$raw',,'$modes[$shape]')"), $expected);
 });
 
-sample_family('shifted_fiscal_alignment', 'Forecasting Examples for Business and Economics Using SAS', sub {
+$sample_family->('shifted_fiscal_alignment', 'Forecasting Examples for Business and Economics Using SAS', sub {
     my ($shape, $v) = @_;
     my $year = 2019 + $v;
     my @dates = ("30jun$year", "01jul$year", "01jan$year", "31dec$year");
@@ -230,7 +188,7 @@ sample_family('shifted_fiscal_alignment', 'Forecasting Examples for Business and
     return ('Align a shifted fiscal year at the beginning or end', assigned("put(intnx('year.7','$dates[$shape]'d,$delta[$shape],'$alignment[$shape]'),yymmdd10.)"), $expected[$shape]);
 });
 
-sample_family('monday_week_boundaries', $functions, sub {
+$sample_family->('monday_week_boundaries', $functions, sub {
     my ($shape, $v) = @_;
     my @intervals = ([$v,$v+6], [7*$v-1,7*$v], [7*$v+2,1], [-7*$v-1,-7*$v]);
     my ($from, $to) = @{$intervals[$shape]};
@@ -238,7 +196,7 @@ sample_family('monday_week_boundaries', $functions, sub {
     return ('Count Monday week boundaries across positive and negative offsets', assigned("intck('week.2','01jan2024'd+($from),'01jan2024'd+($to),'discrete')"), "$expected");
 });
 
-sample_family('notsorted_run_total', $combine, sub {
+$sample_family->('notsorted_run_total', $combine, sub {
     my ($shape, $v) = @_;
     my @groups = ([qw(A A B A)], [qw(B A A B B)], [qw(C C A C A A)], [qw(B A C B A)]);
     my (@data, @expected);
@@ -263,7 +221,7 @@ run;
 SAS
 });
 
-sample_family('conditional_lag_queue', $combine, sub {
+$sample_family->('conditional_lag_queue', $combine, sub {
     my ($shape, $v) = @_;
     my @masks = ([1,0,1,1,0], [0,0,1,0,1], [1,1,1,0,1], [1,0,0,0,1]);
     my (@input, @expected);
@@ -285,7 +243,7 @@ SAS
 
 for my $intersection (0, 1) {
     my $technique = $intersection ? 'intersect_corresponding_columns' : 'except_corresponding_columns';
-    sample_family($technique, $sql, sub {
+    $sample_family->($technique, $sql, sub {
         my ($shape, $v) = @_;
         my @pairs = ([[0,1,1,2],[1,3]], [[1,3],[0,1,1,3]], [[0,0,2],[2,4]], [[1,2,4],[0,2]]);
         my ($left, $right) = @{$pairs[$shape]};
@@ -306,7 +264,7 @@ SAS
     });
 }
 
-sample_family('union_all_corresponding', 'PROC SQL Beyond the Basics Using SAS', sub {
+$sample_family->('union_all_corresponding', 'PROC SQL Beyond the Basics Using SAS', sub {
     my ($shape, $v) = @_;
     my @left = ([$v+1,2], [$v,3+$shape], [$v,3+$shape]);
     my @right = ([$v+1,2], [$v+2,$shape], [$v,9]);
@@ -324,7 +282,7 @@ quit;
 SAS
 });
 
-sample_family('composite_not_exists', $sql, sub {
+$sample_family->('composite_not_exists', $sql, sub {
     my ($shape, $v) = @_;
     my @left = ([$v,'A'], [$v,'B'], [$v+1,'A'], [$v+1,'B']);
     my @excluded = ([0,3],[1],[1,2],[2,3]);
@@ -344,7 +302,7 @@ quit;
 SAS
 });
 
-sample_family('coalescec_with_rejected_sentinel', 'PROC SQL Beyond the Basics Using SAS', sub {
+$sample_family->('coalescec_with_rejected_sentinel', 'PROC SQL Beyond the Basics Using SAS', sub {
     my ($shape, $v) = @_;
     my @input = (["primary$v","backup$v"], ['UNKNOWN',"backup$v"], ["", "alt $v"], ['unknown','']);
     my ($first, $second) = @{$input[$shape]};
@@ -358,7 +316,7 @@ quit;
 SAS
 });
 
-sample_family('informat_special_default', $cleaning, sub {
+$sample_family->('informat_special_default', $cleaning, sub {
     my ($shape, $v) = @_;
     my @raw = ("oK$v", "NO$v", "other$v", "WAIT$v");
     my @expected = (10+$v, -$v, 'U', 'P');
@@ -372,7 +330,7 @@ run;
 SAS
 });
 
-sample_family('cntlout_to_renamed_cntlin', 'The Power of PROC FORMAT', sub {
+$sample_family->('cntlout_to_renamed_cntlin', 'The Power of PROC FORMAT', sub {
     my ($shape, $v) = @_;
     my @values = (0, $v, $v+1, $v+7);
     my @expected = ("lower $v", "upper $v", "upper $v", "outside $v");
@@ -397,7 +355,7 @@ run;
 SAS
 });
 
-sample_family('tabulate_all_nested_totals', 'PROC TABULATE by Example', sub {
+$sample_family->('tabulate_all_nested_totals', 'PROC TABULATE by Example', sub {
     my ($shape, $v) = @_;
     my @patterns = ([qw(AX AX AY BY)], [qw(AX BY BX BX)], [qw(AY BY AX BX)], [qw(AY AY BX BY)]);
     my (%total, @input);
@@ -418,7 +376,7 @@ run;
 SAS
 });
 
-sample_family('report_weighted_computed_column', $ods, sub {
+$sample_family->('report_weighted_computed_column', $ods, sub {
     my ($shape, $v) = @_;
     my ($u1,$u2) = @{$shape % 2 ? [1,3] : [1,1]};
     my $rate_a=$v+$shape;
@@ -443,7 +401,7 @@ run;
 SAS
 });
 
-sample_family('weighted_sparse_two_way', 'Visualizing Categorical Data', sub {
+$sample_family->('weighted_sparse_two_way', 'Visualizing Categorical Data', sub {
     my ($shape, $v) = @_;
     my @patterns = ([qw(AX BY BY)], [qw(AY BX BX)], [qw(AX AY BX)], [qw(AY BX BY)]);
     my (%counts,@input);
@@ -462,7 +420,7 @@ run;
 SAS
 });
 
-sample_family('grouped_two_variable_rank', 'Applied Statistics and the SAS Programming Language, Fourth Edition', sub {
+$sample_family->('grouped_two_variable_rank', 'Applied Statistics and the SAS Programming Language, Fourth Edition', sub {
     my ($shape, $v) = @_;
     my (@input,@expected);
     for my $group (1..2) {
@@ -486,7 +444,7 @@ run;
 SAS
 });
 
-sample_family('pearson_ods_complete_pairs', $ods, sub {
+$sample_family->('pearson_ods_complete_pairs', $ods, sub {
     my ($shape, $v) = @_;
     my @shapes = ([1,3,3,6], [6,4,3,2], [3,7,1,9], [3,3,4,8]);
     my (@input,@x,@y);
