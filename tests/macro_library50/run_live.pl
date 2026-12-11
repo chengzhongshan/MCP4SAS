@@ -23,17 +23,17 @@ GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
     'round=i' => \$round, 'target=s' => \$profile)
     or die "Invalid options\n";
-$batch_size //= (5, 5, 25, 20, 20, 20)[$round-1];
+$batch_size //= (5, 5, 25, 20, 20, 20, 20)[$round-1];
 my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl
-    cases_online_samples_round2.pl cases_online_samples_round3.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..6] [--only ID,ID] [--batch-size N]\n"
+    cases_online_samples_round2.pl cases_online_samples_round3.pl cases_online_samples_round4.pl);
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..7] [--only ID,ID] [--batch-size N]\n"
     unless $live && $out && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files
         && ($profile eq 'winlocal' || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
     if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
 die "SAS OnDemand requires --library for the macro rounds 1 through 3\n"
     if $profile eq 'oda' && $round < 4 && !$library;
-die "The self-contained SAS OnDemand rounds 4 through 6 do not require --library\n"
+die "The self-contained SAS OnDemand rounds 4 through 7 do not require --library\n"
     if $profile eq 'oda' && $round >= 4 && $library;
 
 my $repo = abs_path("$Bin/../..");
@@ -213,7 +213,7 @@ for my $batch (@batches) {
     my $file_submission = $round == 2
         || ($round == 3 && int(($first_case_number - 101) / 25) % 2 == 0)
         || (($round == 4 || $round == 5) && int(($first_case_number - 601) / 20) % 2 == 0)
-        || ($round == 6 && $batch_number % 2 == 1);
+        || ($round >= 6 && $batch_number % 2 == 1);
     my $input = $code;
     if ($file_submission) {
         my $program_path = "$target/$label source.sas";

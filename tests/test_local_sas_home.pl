@@ -68,11 +68,12 @@ is(SAS_Local_Home::expand_code_paths(q{filename f '~user/a'; x='a~';},$home),
    q{filename f '~user/a'; x='a~';},'only a leading home shorthand is expanded');
 my $separator_code = q{proc sql; select name into :names separated /* delimiter */ by '~' from sashelp.class; quit;}
     . q{data work.a; infile datalines dsd dlm='~'; input a $ b $; run;}
+    . q{data _null_; x=CaTx(/* delimiter */ '~', 'a', 'b'); y=catx("~/", 'a', 'b'); run;}
     . q{filename f '~/report.txt';};
 my $separator_expected = $separator_code;
 $separator_expected =~ s{~/report\.txt}{E:/SAS files/report.txt};
 is(SAS_Local_Home::expand_code_paths($separator_code,$home),$separator_expected,
-   'SQL and DLM separators stay literal next to a HOME filename');
+   'SQL, DLM, and CATX separators stay literal next to a HOME filename');
 is(SAS_Local_Home::expand_code_paths(q{filename f '~/a';},''),q{filename f '~/a';},'ODA code remains unchanged without local home');
 is(SAS_Local_Home::expand_code_paths(q{libname x '~';},q{E:/O'Brien}),q{libname x 'E:/O''Brien';},'apostrophes are escaped in SAS literals');
 is(SAS_Local_Home::expand_code_paths(q{filename f "%sysfunc(pathname(HOME))/a";},$home),

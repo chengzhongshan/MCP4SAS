@@ -190,3 +190,30 @@ For Windows SAS, use the Round 4 command with `--round 6`. To replay a
 subset on either backend, add `--only ML1601,ML1602` and use a new output
 directory. The [round 6 results](results_round6.json) compare the live status
 and runtime assertions from both backends for every case.
+
+## Round 7
+
+ML2101 through ML2600 adapt techniques from the SAS book code collection to
+original fixtures. The catalog pairs 25 techniques with 20 cases each and
+records a book title for every case. It covers multi-file input, variable-width
+records, catalog members, macro quoting, SQL metadata, ODS table capture, and
+statistical procedures. Examples include adjusted group means, Gamma model
+predictions, survival medians, and studentized residuals. Perl calculates the
+expected values independently of SAS.
+
+The runner checks for duplicate source against the 2,100 earlier catalog cases
+and the tracked SAS programs. Both `.sas` file submission and inline submission
+use the Perl MCP tool and asynchronous status polling. Synthetic data, generated
+files, and intermediate tables stay in SAS WORK or SAS temporary filerefs.
+The descriptor-list cases also verify that the local SAS HOME rewrite keeps
+the `CATX` delimiter `~` intact.
+
+```bash
+perl tests/macro_library50/run_live.pl --live --round 7 --target oda \
+  --out "${TMPDIR:-/tmp}/mcp4sas-oda-round7-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+For Windows SAS, use the Round 4 command with `--round 7`. Add
+`--only ML2101,ML2102` to replay a subset with a new output directory. The
+[round 7 results](results_round7.json) record per-case runtime checks on both
+backends, together with the source and expected-value hashes.

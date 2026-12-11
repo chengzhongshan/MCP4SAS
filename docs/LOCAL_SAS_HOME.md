@@ -44,7 +44,8 @@ For computed paths or macro parameters, use `%superq(PIPELINE_SAS_HOME)` or
 expressions or source files loaded at runtime by `%include`; those files can
 use these HOME values directly. Ordinary SAS string values beginning with the
 same shorthand are also expanded. Quoted delimiters in `SEPARATED BY`, `DLM=`,
-and `DLMSTR=` stay literal. WORK datasets keep their normal SAS session lifetime.
+`DLMSTR=`, and the first argument to `CATX` stay literal. WORK datasets keep
+their normal SAS session lifetime.
 
 ## Windows SAS from Cygwin
 

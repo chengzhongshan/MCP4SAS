@@ -126,9 +126,11 @@ class DependencyTests(unittest.TestCase):
         plan=Plan("%let x=%sysfunc(today());x='%not_a_call()'; /* %ignored */")
         self.assertEqual(plan.remote_macros,[])
     def test_local_home_preserves_comments_and_cards(self):
-        code="/* '~' */\nlibname x '~';\ndata a;input x $;datalines;\n'~'\n;run;"
+        separators = "x=CaTx(/* delimiter */ '~', 'a', 'b'); y=catx(\"~/\", 'a', 'b');"
+        code = "/* '~' */\nlibname x '~';\ndata a;input x $;\n" + separators + "\ndatalines;\n'~'\n;run;"
         output=expand_code_paths(code,"C:/reader's project")
         self.assertIn("libname x 'C:/reader''s project';",output)
+        self.assertIn(separators,output)
         self.assertIn("/* '~' */",output)
         self.assertIn("\n'~'\n",output)
 
