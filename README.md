@@ -1171,6 +1171,11 @@ Use it for legacy libraries with mixed-case filenames or dynamically
 selected helpers. A fresh session gives an independent comparison or reloads
 library changes.
 
+For a program that sets up its own autocall library, the Perl MCP server accepts
+`oda_macro_loading: "none"`, and the Perl CLI accepts `--oda-macro-loading none`.
+This mode disables automatic macro lookup and the full bootstrap while keeping
+explicit `%include` processing available.
+
 The automatically transferred, self-contained `importallmacros_ue.sas` now
 includes the portable `%macroparas` query utility. It displays each source file
 and its demo in the original dark-blue/light-blue style, with one left-aligned

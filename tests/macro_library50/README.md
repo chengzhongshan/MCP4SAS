@@ -1,4 +1,4 @@
-# Windows SAS validation through the Perl MCP server
+# Live SAS validation through the Perl MCP server
 
 ## Round 1
 
@@ -142,3 +142,25 @@ sample rounds use SAS WORK in fresh sessions and exercise both inline and file
 submission through a separate MCP server. All 500 Round 5 cases passed on
 OnDemand across 25 submissions, using the same SAS source and expected values
 as the Windows run. See the [SAS OnDemand results](results_round5_oda.json).
+
+### Run the earlier rounds on SAS OnDemand
+
+For rounds 1 through 3, give the harness a local copy of the required macro
+library. Apply the round 1, 2, and 3 library patches linked above, then apply
+the [OnDemand export patch](library-corrections_oda.patch) to the same copy.
+The last patch writes row labels with a DATA step, which also works on Windows.
+
+```bash
+perl tests/macro_library50/run_live.pl --live --target oda --round 1 \
+  --library /path/to/patched/Macros --out /path/to/new-output-directory
+```
+
+The harness selects the macros needed by each batch and writes their bytes to
+lowercase autocall files under that session's SAS WORK. It sets
+`oda_macro_loading: "none"` for these submissions so SAS can resolve the staged
+files. The live logs confirm the actual autocall path. ML44 also checks the
+matrix and both label files from inside SAS before the session closes.
+
+Round 4 is self-contained. Use `--target oda --round 4` without `--library`.
+The [earlier-round ODA results](results_rounds1_to4_oda.json) cover all 1,100
+cases and compare their source hashes and outcomes with the Windows runs.

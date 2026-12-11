@@ -1,0 +1,15 @@
+diff --git a/Macros/longdsd2matlabmatrix.sas b/Macros/longdsd2matlabmatrix.sas
+--- a/Macros/longdsd2matlabmatrix.sas
++++ b/Macros/longdsd2matlabmatrix.sas
+@@ -18,7 +18,9 @@
+ %if %eval(&outdir4matrix^=) %then %do;
+-proc export data=&dsdout(keep=&var_row) outfile="&outdir4matrix/rowlabels.txt" replace
+-dbms=tab;putnames=no;
++data _null_;
++    set &dsdout(keep=&var_row);
++    file "&outdir4matrix/rowlabels.txt" delimiter='09'x dsd lrecl=32767;
++    put &var_row;
+ run;
+ proc export data=&dsdout(drop=&var_row) outfile="&outdir4matrix/matrix.tab" replace
+ dbms=tab;putnames=no;
+ run;

@@ -6,11 +6,12 @@ use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use File::Path qw(make_path);
 use FindBin qw($Bin);
-use lib $Bin;
+use lib $Bin, "$Bin/../../MCPDeps";
 use Getopt::Long qw(GetOptions);
 use IO::Socket::INET;
 use JSON::PP;
 use Mojo::UserAgent;
+use SAS_ODA_Macro_Work;
 use SAS_Sample_Audit;
 use Time::HiRes qw(time sleep);
 
@@ -29,8 +30,10 @@ die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--targe
         && ($profile eq 'winlocal' || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
     if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
-die "SAS OnDemand supports the self-contained sample rounds 4 and 5 without --library\n"
-    if $profile eq 'oda' && ($round < 4 || $library);
+die "SAS OnDemand requires --library for the macro rounds 1 through 3\n"
+    if $profile eq 'oda' && $round < 4 && !$library;
+die "The self-contained SAS OnDemand rounds 4 and 5 do not require --library\n"
+    if $profile eq 'oda' && $round >= 4 && $library;
 
 my $repo = abs_path("$Bin/../..");
 my @catalogs;
@@ -73,6 +76,7 @@ my $cfg = $config ? abs_path($config) : undef;
 my $macros = $library ? abs_path($library) : undef;
 die "SASPy configuration file must exist\n" if $config && (!$cfg || !-f $cfg);
 die "SAS macro directory must exist\n" if $library && (!$macros || !-d $macros);
+my $oda_library = $profile eq 'oda' && $macros ? SAS_ODA_Macro_Work::library_index($macros) : undef;
 my $target = File::Spec->file_name_is_absolute($out) || $out =~ m{^[A-Za-z]:[/\\]}
     ? $out : File::Spec->rel2abs($out);
 mkdir $target or die "Output directory must be new: $target: $!\n";
@@ -189,12 +193,17 @@ for my $batch (@batches) {
     my $label = @$batch == 1 ? $batch->[0]{id} : "$batch->[0]{id}-$batch->[-1]{id}";
     # An explicit SAS HOME is exercised separately as it changes file paths.
     my $stage;
-    if ($batch->[0]{local_home}) {
+    if ($batch->[0]{local_home} && $profile eq 'winlocal') {
         $stage = "$target/$label staging";
         make_path($stage);
         save("$stage/mcp-library-owner.txt", "MCP4SAS validation staging\n");
     }
     my $code = join "\n", map { $_->{source} } @$batch;
+    my $sources = $oda_library ? SAS_ODA_Macro_Work::sources_for_cases($oda_library, $batch) : undef;
+    if ($sources) {
+        $code = SAS_ODA_Macro_Work::prelude($sources, $batch->[0]{local_home}) . $code;
+        $code .= SAS_ODA_Macro_Work::export_assertion() if $batch->[0]{local_home};
+    }
     $code = "ods exclude all;\n$code" if $round == 3;
     $code = "ods graphics off;\n$code" if $round == 5;
     my ($first_case_number) = $batch->[0]{id} =~ /^(?:ML)(\d+)$/;
@@ -212,7 +221,8 @@ for my $batch (@batches) {
         wait_seconds => ($round > 1 ? 0 : 20), max_log_chars => 0,
         run_timeout_seconds => $submission_timeout, persistent => 'false', output_file => sas_path($out_log));
     $arguments{saspy_cfgfile} = $cfg_path if defined $cfg_path;
-    $arguments{local_sas_macro_dir} = $library_win if defined $library_win;
+    $arguments{oda_macro_loading} = 'none' if $oda_library;
+    $arguments{local_sas_macro_dir} = $library_win if defined $library_win && $profile eq 'winlocal';
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
     my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
@@ -232,13 +242,16 @@ for my $batch (@batches) {
     my ($runtime) = $log =~ /^=== SAS Log ===\r?\n(.*?)(?:^=== Output ===|\z)/ms;
     $runtime //= '';
     $runtime =~ s{\\}{/}g;
+    my ($work_path) = $runtime =~ /^MCP4SAS_AUTOCALL_WORK=(\/[^\r\n]+?)\s*$/m;
+    my $logged_library = $oda_library ? $work_path : $library_win;
     my @errors = $runtime =~ /^(ERROR(?: +\d+-\d+)?:[^\r\n]*)/mg;
     my $elapsed = 0 + sprintf('%.2f', time - $started);
     for my $case (@$batch) {
         my $id = $case->{id};
         my @not_found;
         for my $macro (grep { length } $case->{macro}, @{$case->{helpers} || []}) {
-            push @not_found, $macro unless macro_loaded_from_library($runtime, $library_win, $macro);
+            push @not_found, $macro unless defined $logged_library
+                && macro_loaded_from_library($runtime, $logged_library, $macro);
         }
         my $completed = $runtime =~ /^MCP4SAS_LIBRARY_PASS=\Q$id\E\s*$/m;
         my $file_check = 1;
@@ -247,6 +260,8 @@ for my $batch (@batches) {
             my $rows = read_file("$stage/rowlabels.txt");
             my $columns = read_file("$stage/collabels.txt");
             $file_check = $matrix =~ /^0\s+-9\s+-2\s+5\s*$/ && $rows =~ /^r1\s+r2\s*$/ && $columns =~ /^A\s+B\s*$/i;
+        } elsif ($case->{local_home}) {
+            $file_check = $runtime =~ /^MCP4SAS_ODA_EXPORT_PASS=\Q$id\E\s*$/m;
         }
         my $pass = $completed && !@not_found && $file_check;
         my $status = $pass ? 'pass' : $runtime =~ /^ERROR: MCP4SAS_LIBRARY_FAIL=\Q$id\E\b/m ? 'assertion_failed' : 'unverified';
@@ -258,7 +273,7 @@ for my $batch (@batches) {
             input_mode => $file_submission ? 'file' : 'inline',
             ($round >= 4 ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
-            ($stage ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
+            ($case->{local_home} ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }
     save("$target/results.json", $json->encode({
         execution => $profile eq 'oda' ? 'Perl server.pl via SAS OnDemand for Academics' : 'Perl server.pl via Windows SASPy',

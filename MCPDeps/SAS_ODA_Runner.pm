@@ -4137,6 +4137,7 @@ sub _process_dependencies {
     my $macro_code = SAS_Source_Analysis::macro_dependency_view($code);
     my $macro_autoload_enabled = _autoload_macros_enabled() ? 1 : 0;
     my $use_windows_autocall = length(_windows_autocall_dir()) ? 1 : 0;
+    my $discover_macros = !$use_windows_autocall && ($ENV{SAS_ODA_MACRO_LOADING} // '') ne 'none';
     my %defined_in_code = map { lc($_) => 1 } ($macro_code =~ /%macro\s+([A-Za-z_]\w*)\b/ig);
     my @included_macro_calls;
     {
@@ -4146,7 +4147,7 @@ sub _process_dependencies {
             my $view=SAS_Source_Analysis::macro_dependency_view($include_graph->{nodes}{$path}{text});
             $defined_in_code{lc $_}=1 for ($view =~ /%macro\s+([A-Za-z_]\w*)\b/ig);
             push @included_macro_calls, ($view =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g)
-              unless $use_windows_autocall;
+              if $discover_macros;
         }
     }
 
@@ -4170,8 +4171,8 @@ sub _process_dependencies {
     }
 
     # A %name: token declares a macro jump label, not a macro invocation.
-    my @potential_macros = $use_windows_autocall ? ()
-        : (($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g), @included_macro_calls);
+    my @potential_macros = $discover_macros
+        ? (($macro_code =~ /%([A-Za-z_]\w*)\b(?!\s*:)/g), @included_macro_calls) : ();
     my $header_includes = "";
     my @unresolved_macro_names;
     my %seen_macro_names;
@@ -4228,7 +4229,7 @@ sub _process_dependencies {
         }
     }
 
-    if (!$macro_autoload_enabled && !$use_windows_autocall) {
+    if (!$macro_autoload_enabled && $discover_macros) {
         my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
         my $needs_oda_autocall = lc($profile) eq 'oda'
           && (@unresolved_macro_names || length $header_includes);

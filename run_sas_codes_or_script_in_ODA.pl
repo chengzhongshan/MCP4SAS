@@ -448,7 +448,8 @@ $ENV{SASPY_CFGFILE} = $saspy_cfgfile if defined($saspy_cfgfile) && length($saspy
 if (defined $oda_macro_loading) {
     my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
     die "--oda-macro-loading requires the oda SASPy profile\n" unless lc($profile) eq 'oda';
-    die "--oda-macro-loading must be targeted or full\n" unless $oda_macro_loading =~ /\A(?:targeted|full)\z/;
+    die "--oda-macro-loading must be targeted, full, or none\n" unless $oda_macro_loading =~ /\A(?:targeted|full|none)\z/;
+    $ENV{SAS_ODA_MACRO_LOADING} = $oda_macro_loading;
     $ENV{SAS_ODA_AUTOLOAD_MACROS} = $oda_macro_loading eq 'full' ? '1' : '0';
 }
 if (defined $local_sas_macro_dir) {
@@ -1049,7 +1050,7 @@ Options:
                              Local profiles default to the HTML output directory.
                              Use the same explicit directory across persistent runs.
   --local-sas-macro-dir <dir> Use a Windows SAS autocall folder when available.
-  --oda-macro-loading <mode> Choose targeted or full macro loading for SAS OnDemand.
+  --oda-macro-loading <mode> Choose targeted, full, or none for SAS OnDemand macro loading.
   --check-saspy-connection-only Alias for the selected-target login probe.
   --classify-sas-log <file>  Inspect an existing SAS log without connecting to ODA.
                              Space exhaustion returns JSON with retryable=false

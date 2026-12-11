@@ -396,8 +396,8 @@ sub mcp4sas_tool_schema {
             },
             oda_macro_loading => {
                 type => 'string',
-                enum => ['targeted', 'full'],
-                description => 'SAS OnDemand only. targeted looks up required macros; full imports the library before submission and reuses a successful import in a persistent session.',
+                enum => ['targeted', 'full', 'none'],
+                description => 'SAS OnDemand only. targeted looks up required macros; full imports the library; none leaves macro setup to the submitted program.',
             },
             check_saspy_connection_only => {
                 type => 'string',

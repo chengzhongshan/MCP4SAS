@@ -104,14 +104,26 @@ subtest '02 full mode overrides inherited targeted loading' => sub {
     like($stdout, qr/^DRY-RUN: persistent=1 session_id=legacy_case/m, 'selected session can be reused');
 };
 
-subtest '03 invalid mode and local SAS profile are rejected' => sub {
+subtest '03 explicit opt-out and macro loading mode validation' => sub {
     my ($mode_exit, $mode_stdout, $mode_errors) = run_cli($^X, @perl_cli, '--oda-macro-loading', 'automatic');
     isnt($mode_exit, 0, 'unexpected mode fails');
-    like($mode_errors, qr/must be targeted or full/, 'error lists the supported modes');
+    like($mode_errors, qr/must be targeted, full, or none/, 'error lists the supported modes');
     my ($profile_exit, $profile_stdout, $profile_errors) = run_cli(
         $^X, @perl_cli, '--saspy-cfgname', 'winlocal', '--oda-macro-loading', 'full');
     isnt($profile_exit, 0, 'local SAS rejects the ODA-only switch');
     like($profile_errors, qr/requires the oda SASPy profile/, 'error identifies the required profile');
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '1';
+    my ($exit, $stdout) = run_cli($^X, @perl_cli, '--oda-macro-loading', 'none');
+    is($exit, 0, 'none mode accepted');
+    like($stdout, qr/^SAS OnDemand macro loading: none \(SAS_ODA_AUTOLOAD_MACROS=0\)/m,
+        'none overrides inherited full loading');
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '0';
+    local $ENV{SAS_ODA_MACRO_LOADING} = 'none';
+    my $runner = MacroLoadingRunner->new(local_macro_dir => $library, batch_dependencies => 1);
+    my ($submitted, $logs) = $runner->_process_dependencies($parent_call);
+    is_deeply($runner->{uploaded}, [qw(parent.sas outer.sas)], 'explicit includes are still staged');
+    unlike($logs, qr/targeted remote macro loader|autocall setup/i, 'none leaves macro selection to the program');
+    unlike($submitted, qr/qa_helper\.sas/, 'none does not inject a local macro overlay');
 };
 
 subtest '04 nested explicit include stages the external helper exactly once' => sub {
