@@ -18,6 +18,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ['3.10', '3.13']
+    # A full push can trigger six macOS jobs across workflows. Queue the two
+    # Python versions one at a time and keep Linux and Windows parallel.
+    concurrency:
+      group: python-runtime-${{ github.run_id }}-${{ matrix.os == 'macos-latest' && 'macos' || format('{0}-{1}', matrix.os, matrix.python) }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
