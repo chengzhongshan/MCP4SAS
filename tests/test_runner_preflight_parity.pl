@@ -34,10 +34,18 @@ sub dry_run {
     like($output, qr/^SAS OnDemand macro loading: targeted \(SAS_ODA_AUTOLOAD_MACROS=0\)/m,
         'targeted overrides an inherited full default');
 }
+{
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '1';
+    my ($exit, $output) = dry_run('oda', 'none');
+    is($exit, 0, 'none mode is accepted for ODA');
+    like($output, qr/^SAS OnDemand macro loading: none \(SAS_ODA_AUTOLOAD_MACROS=0\)/m,
+        'none overrides an inherited full default');
+}
 my ($local_exit, $local_output) = dry_run('winlocal', 'full');
 isnt($local_exit, 0, 'ODA macro mode is rejected for Windows SAS');
 like($local_output, qr/requires the oda SASPy profile/, 'invalid target gets an actionable error');
 my ($invalid_exit, $invalid_output) = dry_run('oda', 'unknown');
 isnt($invalid_exit, 0, 'unknown macro mode is rejected');
-like($invalid_output, qr/must be targeted or full/, 'invalid mode lists supported values');
+like($invalid_output, qr/--oda-macro-loading must be targeted, full, or none/,
+    'invalid mode lists all supported values');
 done_testing();
