@@ -386,6 +386,10 @@ sub mcp4sas_tool_schema {
                 type => 'string',
                 description => 'Optional path to a SASPy sascfg_personal.py file.',
             },
+            dir4local_sas_home => {
+                type => 'string',
+                description => 'Local SAS directory for the HOME fileref, ~/ paths, and file operations. Use with a local SASPy profile.',
+            },
             local_sas_macro_dir => {
                 type => 'string',
                 description => 'Existing Windows SAS autocall folder for winlocal or winlocal_com. An unavailable folder enables the macro bootstrap.',
@@ -558,6 +562,8 @@ sub run_sas_oda_tool {
     push @runner_args, ('--dir4listing', $args->{dir4listing}) if defined($args->{dir4listing}) && length($args->{dir4listing});
     push @runner_args, ('--saspy-cfgname', $args->{saspy_cfgname}) if defined($args->{saspy_cfgname}) && length($args->{saspy_cfgname});
     push @runner_args, ('--saspy-cfgfile', $args->{saspy_cfgfile}) if defined($args->{saspy_cfgfile}) && length($args->{saspy_cfgfile});
+    push @runner_args, ('--dir4local_sas_home', $args->{dir4local_sas_home})
+      if defined($args->{dir4local_sas_home}) && length($args->{dir4local_sas_home});
     push @runner_args, ('--local-sas-macro-dir', $args->{local_sas_macro_dir})
       if defined $args->{local_sas_macro_dir};
     push @runner_args, ('--oda-macro-loading', $args->{oda_macro_loading})

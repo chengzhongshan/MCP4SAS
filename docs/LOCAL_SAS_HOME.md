@@ -11,6 +11,8 @@ SAS HOME or move files between successive commands. An explicit option or
 `SAS_LOCAL_HOME_DIR` also enables this behavior for a custom local profile.
 The `oda` profile keeps its online home; remote IOM/SSH sessions reject the
 local-home setting. For local profiles with custom names, supply the option.
+MCP clients can pass the same directory as `dir4local_sas_home` in the
+`run_sas_codes_or_files_in_ODA` tool arguments, alongside a local `saspy_cfgname`.
 
 The native Python CLI uses the target SAS session's detected HOME unless
 `--dir4local_sas_home` is supplied. Local Windows detection checks accessible

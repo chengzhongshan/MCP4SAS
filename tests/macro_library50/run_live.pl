@@ -1,0 +1,240 @@
+#!/usr/bin/env perl
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use Digest::SHA qw(sha256_hex);
+use File::Spec;
+use File::Path qw(make_path);
+use FindBin qw($Bin);
+use Getopt::Long qw(GetOptions);
+use IO::Socket::INET;
+use JSON::PP;
+use Mojo::UserAgent;
+use Time::HiRes qw(time sleep);
+
+my ($out, $library, $config, $only, $live);
+my $batch_size = 5;
+my $round = 1;
+GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
+    'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size, 'round=i' => \$round)
+    or die "Invalid options\n";
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --library MACROS --config WINLOCAL_CONFIG [--round 1|2] [--only ID,ID] [--batch-size N]\n"
+    unless $live && $out && $library && $config && $batch_size > 0 && ($round == 1 || $round == 2);
+
+my $repo = abs_path("$Bin/../..");
+my $first_round = do "$Bin/cases.pl";
+die "Could not load round 1: $@ $!\n" unless $first_round;
+my $cases = $round == 1 ? $first_round : do "$Bin/cases_round2.pl";
+die "Could not load round $round: $@ $!\n" unless $cases;
+my %primary = map { lc($_->{macro}) => 1 } @$cases;
+my $historical_pattern = '(' . join('|', sort keys %primary) . ')';
+open my $prior, '-|', 'git', '-C', sas_path($repo), 'grep', '-oihwIE', $historical_pattern,
+    '--', 'tests', 'examples', 'tools', 'MCP4SAS_Use_Python', ':(exclude)tests/macro_library50/**' or die $!;
+my %seen;
+while (<$prior>) {
+    s/[\r\n]+\z//;
+    $seen{lc $_} = 1;
+}
+close $prior;
+die "Could not audit the historical test corpus\n" if $? != 0 && $? != 256;
+if ($round == 2) {
+    $seen{$_} = 1 for grep { $primary{$_} } map { lc $_->{macro} } @$first_round;
+}
+# ML42 through ML44 add new inputs and file export to the earlier pivot coverage.
+my @unexpected = grep { $round == 2 || $_ ne 'longdsd2matlabmatrix' } sort keys %seen;
+die "Review newly discovered historical macro coverage: @unexpected\n" if @unexpected;
+
+my %available = map { $_->{id} => 1 } @$cases;
+my %selected = $only ? map { $_ => 1 } split /,/, $only : %available;
+die "Unknown case ID: $_\n" for grep { !$available{$_} } keys %selected;
+my @selected = grep { $selected{$_->{id}} } @$cases;
+die "No cases selected\n" unless @selected;
+
+my $cfg = abs_path($config);
+my $macros = abs_path($library);
+die "Configuration file and SAS macro directory must exist\n" unless $cfg && -f $cfg && $macros && -d $macros;
+my $target = File::Spec->file_name_is_absolute($out) || $out =~ m{^[A-Za-z]:[/\\]}
+    ? $out : File::Spec->rel2abs($out);
+mkdir $target or die "Output directory must be new: $target: $!\n";
+$target = abs_path($target);
+
+sub save {
+    my ($path, $content) = @_;
+    open my $file, '>:raw', $path or die "Cannot write $path: $!\n";
+    print {$file} $content;
+    close $file or die "Cannot close $path: $!\n";
+}
+
+sub read_file {
+    my ($path) = @_;
+    open my $file, '<:raw', $path or return '';
+    return do { local $/; <$file> // '' };
+}
+
+sub sas_path {
+    my ($path) = @_;
+    if ($^O eq 'cygwin') {
+        open my $conversion, '-|', 'cygpath', '-am', $path or die $!;
+        my $converted = <$conversion> // '';
+        close $conversion or die "cygpath failed for $path\n";
+        $converted =~ s/[\r\n]+\z//;
+        die "cygpath returned no path for $path\n" unless length $converted;
+        return $converted;
+    }
+    $path =~ s{\\}{/}g;
+    return $path;
+}
+
+sub macro_loaded_from_library {
+    my ($runtime, $library, $macro) = @_;
+    # MAUTOLOCDISPLAY can wrap a long path in the middle of a filename.
+    my $line_wrap = '[ \t]*\r?\n[ \t]+';
+    my $path = join "(?:$line_wrap)?", map { quotemeta } split //, "$library/$macro.sas";
+    return $runtime =~ /^MAUTOLOCDISPLAY\(\Q$macro\E\):[^\r\n]*?from the autocall file[ \t]*(?:$line_wrap)?$path[ \t]*\r?$/mi;
+}
+
+for my $case (@selected) {
+    save("$target/$case->{id}.sas", $case->{source});
+}
+
+my $listener = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 1) or die $!;
+my $port = $listener->sockport;
+close $listener;
+my $pid = fork();
+die "Cannot fork the MCP server: $!\n" unless defined $pid;
+if (!$pid) {
+    chdir $target or die $!;
+    delete $ENV{SAS_LOCAL_HOME_DIR};
+    $ENV{OPEN_RESULT} = '0';
+    $ENV{SAS_ODA_AUTOLOAD_MACROS} = '0';
+    open STDOUT, '>', 'server.log' or die $!;
+    open STDERR, '>&', \*STDOUT or die $!;
+    exec $^X, "$repo/server.pl", 'daemon', '-m', 'production', '-l', "http://127.0.0.1:$port";
+    die "Cannot launch server.pl: $!\n";
+}
+my $owner = $$;
+END {
+    if (defined($owner) && $$ == $owner && defined($pid) && $pid > 0) {
+        local $?;
+        kill 'TERM', $pid;
+        waitpid $pid, 0;
+    }
+}
+
+my $ua = Mojo::UserAgent->new;
+$ua->connect_timeout(3)->request_timeout(35)->inactivity_timeout(35);
+my $request_id = 0;
+sub rpc {
+    my ($method, $params) = @_;
+    my $response = $ua->post("http://127.0.0.1:$port/mcp" => json => {
+        jsonrpc => '2.0', id => ++$request_id, method => $method, params => $params,
+    })->result;
+    die "MCP HTTP error " . ($response->code // 'unknown') . "\n" unless $response->is_success;
+    my $reply = $response->json;
+    die "MCP returned an invalid response\n" unless ref($reply) eq 'HASH';
+    die "MCP error: $reply->{error}{message}\n" if $reply->{error};
+    return $reply->{result};
+}
+
+my $catalog;
+for (1 .. 40) {
+    $catalog = eval { rpc('tools/list', {}) };
+    last if $catalog;
+    sleep 0.25;
+}
+die "MCP server did not expose its tools; see $target/server.log\n" unless $catalog;
+my ($tool) = grep { $_->{name} eq 'run_sas_codes_or_files_in_ODA' } @{$catalog->{tools}};
+die "MCP SASPy tool was not found\n" unless $tool;
+
+my (@batches, @batch);
+for my $case (@selected) {
+    if (@batch && ($case->{local_home} || @batch == $batch_size)) {
+        push @batches, [@batch];
+        @batch = ();
+    }
+    if ($case->{local_home}) { push @batches, [$case]; }
+    else { push @batch, $case; }
+}
+push @batches, [@batch] if @batch;
+
+my $json = JSON::PP->new->canonical->pretty;
+my $library_win = sas_path($macros);
+my $cfg_win = sas_path($cfg);
+my @results;
+$| = 1;
+print "Starting ", scalar(@selected), " novel cases in ", scalar(@batches), " SAS submissions. Results: $target\n";
+for my $batch (@batches) {
+    my $label = @$batch == 1 ? $batch->[0]{id} : "$batch->[0]{id}-$batch->[-1]{id}";
+    # An explicit SAS HOME is exercised separately as it changes file paths.
+    my $stage;
+    if ($batch->[0]{local_home}) {
+        $stage = "$target/$label staging";
+        make_path($stage);
+        save("$stage/mcp-library-owner.txt", "MCP4SAS validation staging\n");
+    }
+    my $code = join "\n", map { $_->{source} } @$batch;
+    my $input = $code;
+    if ($round == 2) {
+        my $program_path = "$target/$label source.sas";
+        save($program_path, $code);
+        $input = sas_path($program_path);
+    }
+    my $out_log = "$target/$label.log";
+    my %arguments = (sas_codes_or_file => $input, saspy_cfgname => 'winlocal', saspy_cfgfile => $cfg_win,
+        local_sas_macro_dir => $library_win, wait_seconds => ($round == 2 ? 0 : 20), max_log_chars => 0,
+        run_timeout_seconds => 120, persistent => 'false', output_file => sas_path($out_log));
+    $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
+    my $started = time;
+    my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
+    my $state = $response->{structuredContent};
+    my $deadline = $started + 150;
+    my $polls = 0;
+    while (($state->{status} // '') eq 'RUNNING' && time < $deadline) {
+        sleep 2;
+        ++$polls;
+        $response = rpc('tools/call', { name => $tool->{name}, arguments => {
+            pid => $state->{pid}, wait_seconds => 5, max_log_chars => 0,
+        }});
+        $state = $response->{structuredContent};
+    }
+    save("$target/$label.mcp.json", $json->encode($response));
+    my $log = read_file($out_log);
+    my ($runtime) = $log =~ /^=== SAS Log ===\r?\n(.*?)(?:^=== Output ===|\z)/ms;
+    $runtime //= '';
+    $runtime =~ s{\\}{/}g;
+    my @errors = $runtime =~ /^(ERROR(?: +\d+-\d+)?:[^\r\n]*)/mg;
+    my $elapsed = 0 + sprintf('%.2f', time - $started);
+    for my $case (@$batch) {
+        my $id = $case->{id};
+        my @not_found;
+        for my $macro ($case->{macro}, @{$case->{helpers} || []}) {
+            push @not_found, $macro unless macro_loaded_from_library($runtime, $library_win, $macro);
+        }
+        my $completed = $runtime =~ /^MCP4SAS_LIBRARY_PASS=\Q$id\E\s*$/m;
+        my $file_check = 1;
+        if ($stage) {
+            my $matrix = read_file("$stage/matrix.tab");
+            my $rows = read_file("$stage/rowlabels.txt");
+            my $columns = read_file("$stage/collabels.txt");
+            $file_check = $matrix =~ /^0\s+-9\s+-2\s+5\s*$/ && $rows =~ /^r1\s+r2\s*$/ && $columns =~ /^A\s+B\s*$/i;
+        }
+        my $pass = $completed && !@not_found && $file_check;
+        my $status = $pass ? 'pass' : $runtime =~ /^ERROR: MCP4SAS_LIBRARY_FAIL=\Q$id\E\b/m ? 'assertion_failed' : 'unverified';
+        push @results, { id => $id, title => $case->{title}, macro => $case->{macro},
+            status => $status, submission => $label, elapsed_seconds => $elapsed,
+            terminal => $state->{status} // 'UNKNOWN', missing_provenance => \@not_found,
+            source_sha256 => sha256_hex($case->{source}), job_polls => $polls,
+            assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
+            ($stage ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
+    }
+    save("$target/results.json", $json->encode({ execution => 'Perl server.pl via Windows SASPy', round => $round,
+        submission_method => $round == 2 ? 'Windows SAS file path' : 'inline SAS source',
+        historical_primary_macros => [sort keys %seen], explicit_local_home_advertised =>
+            $tool->{inputSchema}{properties}{dir4local_sas_home} ? JSON::PP::true : JSON::PP::false,
+        results => \@results }));
+    printf "%s %s %.2fs, %d SAS errors\n", $label, $state->{status} // 'UNKNOWN', $elapsed, scalar @errors;
+}
+my $passed = grep { $_->{status} eq 'pass' } @results;
+my $clean = !grep { $_->{terminal} ne 'COMPLETE' } @results;
+print "$passed/", scalar(@selected), " cases verified. Results: $target/results.json\n";
+exit($passed == @selected && $clean ? 0 : 1);

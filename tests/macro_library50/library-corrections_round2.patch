@@ -1,0 +1,109 @@
+diff --git a/Macros/KeepColMatchingRgx.sas b/Macros/KeepColMatchingRgx.sas
+index 7aa46e7..2e1683c 100644
+--- a/Macros/KeepColMatchingRgx.sas
++++ b/Macros/KeepColMatchingRgx.sas
+@@ -23,5 +23,5 @@ select name,label,format
+ data temp;
+ set temp;
+-if prxmatch("&Rgexp",name);
++if prxmatch("&Rgexp",strip(name));
+ run;
+ 
+diff --git a/Macros/VarnamesInDsd.sas b/Macros/VarnamesInDsd.sas
+index 971806f..5856f6e 100644
+--- a/Macros/VarnamesInDsd.sas
++++ b/Macros/VarnamesInDsd.sas
+@@ -6,8 +6,8 @@ data &outdsd;
+ set &outdsd;
+ %if &match_or_not_match %then %do;
+-if prxmatch("/&Rgx/i",name);
++if prxmatch("/&Rgx/i",strip(name));
+ %end;
+ %else %do;
+-if not prxmatch("/&Rgx/i",name);
++if not prxmatch("/&Rgx/i",strip(name));
+ %end;
+ %if &keepvarnum=0 %then %do;
+diff --git a/Macros/countm.sas b/Macros/countm.sas
+index 0460278..b25f365 100644
+--- a/Macros/countm.sas
++++ b/Macros/countm.sas
+@@ -1,7 +1,5 @@
+-*https://documentation.sas.com/doc/en/pgmsascdc/9.4_3.5/sqlproc/p1tbuxpz7oo8hgn1nf807fqgi5xc.htm;
++/* https://documentation.sas.com/doc/en/pgmsascdc/9.4_3.5/sqlproc/p1tbuxpz7oo8hgn1nf807fqgi5xc.htm */
+ %macro countm(col);
+-*When running the macro for proc sql;
+-*it is necessary to add proc sql; 
+-*select before %countm;
++/* Expand this macro inside a PROC SQL SELECT list. */
+ 
+     count(&col) "Valid Responses for &col",
+diff --git a/Macros/prefixvars.sas b/Macros/prefixvars.sas
+index 79f8770..cad05a6 100644
+--- a/Macros/prefixvars.sas
++++ b/Macros/prefixvars.sas
+@@ -18,5 +18,5 @@ excludevars - vars that you do not want to rename with the prefix
+ %do %while(&excludevar ne );
+ 	%let num=%eval(&num + 1);
+-	%let excludevar=%scan(&excludevars,&num,' ');
++	%let excludevar=%scan(%upcase(&excludevars),&num,' ');
+ 	%let excludevar&num=&excludevar;
+ %end;
+diff --git a/Macros/pull_list_by_idx.sas b/Macros/pull_list_by_idx.sas
+index 68de0b9..c559bd7 100644
+--- a/Macros/pull_list_by_idx.sas
++++ b/Macros/pull_list_by_idx.sas
+@@ -41,5 +41,5 @@ select a.*
+ from _list_ as a,
+         _idx_ as b
+-where a.num_grps=b.num_grps
++where a.num_grps=input(b.grps,best32.)
+ order by a.num_grps;
+ /*proc print;run;*/
+diff --git a/Macros/rm_all_dups4var.sas b/Macros/rm_all_dups4var.sas
+index 565784e..1829830 100644
+--- a/Macros/rm_all_dups4var.sas
++++ b/Macros/rm_all_dups4var.sas
+@@ -8,5 +8,5 @@ nodup_indicator=has_nodups/*A global macro variable indicating whether there are
+ 
+ proc sql;
+-create table b as 
++create table &nodupdsdout as
+ select a.*
+ from &dsdin as a
+diff --git a/Macros/scale4range.sas b/Macros/scale4range.sas
+index 38d908a..3e3213e 100644
+--- a/Macros/scale4range.sas
++++ b/Macros/scale4range.sas
+@@ -6,11 +6,14 @@ round_or_not=1,
+ outdsd=
+ );
++%local scale_input;
++%let scale_input=&dsdin;
+ %if &ids ne %then %do;
+- proc sort data=&dsdin out=&outdsd._srted;
++ %let scale_input=&outdsd._srted;
++ proc sort data=&dsdin out=&scale_input;
+  by &ids;
+  run;
+ %end;
+ 
+-proc stdize data=&outdsd._srted method=range mult=&factor4mult out=&outdsd;
++proc stdize data=&scale_input method=range mult=&factor4mult out=&outdsd;
+ var &vars;
+ %if &ids ne %then %do;
+diff --git a/Macros/vars4where_in.sas b/Macros/vars4where_in.sas
+index f6ed098..79b7eae 100644
+--- a/Macros/vars4where_in.sas
++++ b/Macros/vars4where_in.sas
+@@ -1,8 +1,8 @@
+ %macro vars4where_in(vars,sep);
+-   %if &vars= %then %do;
++   %if %length(%superq(vars))=0 %then %do;
+         %str( )
+       %end;
+     %else %do;
+-	   %if ("&sep"="") %then %do;
++	   %if %length(%superq(sep))=0 %then %do;
+ 	   %let sep=%str( );
+ 	   %end;

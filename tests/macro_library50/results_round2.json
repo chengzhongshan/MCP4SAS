@@ -1,0 +1,694 @@
+{
+  "backend" : "SAS 9.4 on Windows via Perl server.pl and SASPy winlocal IOM",
+  "case_count" : 50,
+  "date" : "2026-12-10",
+  "findings" : [
+    {
+      "cases" : [
+        "ML59",
+        "ML60",
+        "ML61",
+        "ML62"
+      ],
+      "correction" : "Convert the requested index value to a number before joining.",
+      "issue" : "The join compared positions in the index list instead of the index values.",
+      "macro" : "pull_list_by_idx"
+    },
+    {
+      "cases" : [
+        "ML71"
+      ],
+      "correction" : "Use the length of the macro-quoted argument when testing for emptiness.",
+      "issue" : "An unquoted pipe in the input list was evaluated as a macro operator.",
+      "macro" : "vars4where_in"
+    },
+    {
+      "cases" : [
+        "ML72",
+        "ML73",
+        "ML74",
+        "ML75"
+      ],
+      "correction" : "Use block comments that do not introduce SAS statements.",
+      "issue" : "Statement-style comments appeared in the middle of the SQL SELECT list.",
+      "macro" : "countm"
+    },
+    {
+      "cases" : [
+        "ML82"
+      ],
+      "correction" : "Strip padding before matching the descriptor field.",
+      "issue" : "An end-anchored regex failed on padded SAS variable names.",
+      "macro" : "VarnamesInDsd"
+    },
+    {
+      "cases" : [
+        "ML85",
+        "ML86"
+      ],
+      "correction" : "Strip padding before applying the caller-supplied regex.",
+      "issue" : "Padded names prevented exact matches in the vars_length_dsd helper.",
+      "macro" : "KeepColMatchingRgx"
+    },
+    {
+      "cases" : [
+        "ML95"
+      ],
+      "correction" : "Normalize the exclusion list on each scan.",
+      "issue" : "Case normalization was applied only to the first exclusion.",
+      "macro" : "prefixvars"
+    },
+    {
+      "cases" : [
+        "ML96",
+        "ML97",
+        "ML98"
+      ],
+      "correction" : "Create the named output table and leave WORK.B alone.",
+      "issue" : "The macro overwrote WORK.B and never created the requested output.",
+      "macro" : "rm_all_dups4var"
+    },
+    {
+      "cases" : [
+        "ML100"
+      ],
+      "correction" : "Use the source table directly unless grouping requires sorting.",
+      "issue" : "The ungrouped path read a sorted table that had never been created.",
+      "macro" : "scale4range"
+    }
+  ],
+  "fixture_adjustments" : [
+    "ML77 now uses a named COMMA format, which has a nonblank format name in PROC CONTENTS.",
+    "ML96 through ML98 require the named output table to exist, including when it is empty."
+  ],
+  "historical_cases_executed" : 0,
+  "historical_primary_macro_matches" : 0,
+  "passed_with_corrected_macro_copies" : 17,
+  "passed_with_installed_library" : 33,
+  "primary_macro_count" : 15,
+  "repository_baseline" : "4e40cf7704f3366d66e2f88a0496fc0c1987e153",
+  "results" : [
+    {
+      "description" : "space delimiter and double quotes",
+      "id" : "ML51",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "quotelst",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "efce927c92498042eda490044bcbfcb402aff2b14cc28946781ce10797dcdfe9",
+      "status" : "pass",
+      "submission" : "ML51-ML55",
+      "submission_seconds" : 23.23
+    },
+    {
+      "description" : "comma-delimited quoted list",
+      "id" : "ML52",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "quotelst",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "39199cca527b2f5986626a554e5c24b8d0831845000bb5e47c32c5c9e19973cb",
+      "status" : "pass",
+      "submission" : "ML51-ML55",
+      "submission_seconds" : 23.23
+    },
+    {
+      "description" : "single-quoted tokens with pipe delimiters",
+      "id" : "ML53",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "quotelst",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "b123745989b4cc7f7d548ed05231d739d13b04160a1046dbf4a1af43ab2f4232",
+      "status" : "pass",
+      "submission" : "ML51-ML55",
+      "submission_seconds" : 23.23
+    },
+    {
+      "description" : "empty list returns an empty expansion",
+      "id" : "ML54",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "quotelst",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "80cd09ae5c639b92fef4627d07586e4b89a6608f4aeb86125ade5d803d4a4a67",
+      "status" : "pass",
+      "submission" : "ML51-ML55",
+      "submission_seconds" : 23.23
+    },
+    {
+      "description" : "case-insensitive anchored regex retains original case",
+      "id" : "ML55",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "match_elements_in_macro_list",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "5cc3fa940effb7d0ed8f8e47fa134532b12b1fb6eb4643aceab5f265810c4522",
+      "status" : "pass",
+      "submission" : "ML51-ML55",
+      "submission_seconds" : 23.23
+    },
+    {
+      "description" : "reverse match retains values in input order",
+      "id" : "ML56",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "match_elements_in_macro_list",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "3fcbffa2adb3380e5236134ec88659586f55d6d761cc8976fc408641b97ae147",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "matching indexes are one-based even for repeated tokens",
+      "id" : "ML57",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "match_elements_in_macro_list",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "aaa499c68271491fa42aee7372e79024a9f382475771d9b678c73632c8069ae1",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "reverse indices include both endpoints",
+      "id" : "ML58",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "match_elements_in_macro_list",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "75aff9128be72be8569505b96707225852b15a0c928ae23238941f2aa1264510",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "preserve source order and also return alphabetical order",
+      "id" : "ML59",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "pull_list_by_idx",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "95b25eaedb24e988cf458eaee3eebc7ca403904036a84e6e0b3bcfe2936fe5ef",
+      "status" : "pass",
+      "submission" : "ML56-ML65",
+      "submission_seconds" : 24.9
+    },
+    {
+      "description" : "select one numeric-looking token without coercion",
+      "id" : "ML60",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "pull_list_by_idx",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "ec3c624e500974b98e29f2ba8ad0a6ec6ace12a3da75a3801f58c48fa068146c",
+      "status" : "pass",
+      "submission" : "ML56-ML65",
+      "submission_seconds" : 24.9
+    },
+    {
+      "description" : "repeated indices produce repeated elements in both views",
+      "id" : "ML61",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "pull_list_by_idx",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "04eee8176c434bff4f88f12a6ea96312044b2369a437336a2607fbf29f3ed308",
+      "status" : "pass",
+      "submission" : "ML56-ML65",
+      "submission_seconds" : 24.9
+    },
+    {
+      "description" : "ignore an out-of-bounds index in a mixed request",
+      "id" : "ML62",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "pull_list_by_idx",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "eedb2bd75346d7fb5077751a791d7bed35f9be77b4391582db853d1d950e2b2e",
+      "status" : "pass",
+      "submission" : "ML56-ML65",
+      "submission_seconds" : 24.9
+    },
+    {
+      "description" : "alphabetical ranks are attached to source order",
+      "id" : "ML63",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "idx4list_in_alphabet_ord",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "682b671c7f79f8bdf9fcef65b1a4b81eae68671734ff9f9d65b6a6e054841f61",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "equal labels preserve stable input order",
+      "id" : "ML64",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "idx4list_in_alphabet_ord",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "c608a1d85370ed7fccc29ca200d0f4addcecda3cc08b9126a2d76559ecfd0fa6",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "one item has rank one",
+      "id" : "ML65",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "idx4list_in_alphabet_ord",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "a5a373e84ac14a92b8678eb5ece492051eef4eba3fb6084fb6326754aaa6d1f4",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "default value populates exactly three requested globals",
+      "id" : "ML66",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "make_global_vars_with_prefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "55ccaba5a993f02cb90e300e36cfb8c6c8aac8b4d623c1b1d085b63f173e5b5c",
+      "status" : "pass",
+      "submission" : "ML66-ML70",
+      "submission_seconds" : 23.25
+    },
+    {
+      "description" : "zero-count request creates no variables",
+      "id" : "ML67",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "make_global_vars_with_prefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "89f3a111ebd9da49a611bed2b7a0ae3d5c8cef2b5a7d2c0b5a71e8a81c4709a1",
+      "status" : "pass",
+      "submission" : "ML66-ML70",
+      "submission_seconds" : 23.25
+    },
+    {
+      "description" : "custom quoted value survives creation of a global",
+      "id" : "ML68",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "make_global_vars_with_prefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "748876915cb770d50e5c0261aa7c5a39be3d67df82558ef8515f95a3acad7565",
+      "status" : "pass",
+      "submission" : "ML66-ML70",
+      "submission_seconds" : 23.25
+    },
+    {
+      "description" : "default separator creates a usable DATA step IN list",
+      "id" : "ML69",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "vars4where_in",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "960d0d774418c802b0d7584504e26cf13af49b3004bad799fffc030012bc2f49",
+      "status" : "pass",
+      "submission" : "ML66-ML70",
+      "submission_seconds" : 23.25
+    },
+    {
+      "description" : "explicit space delimiter splits a phrase into separate tokens",
+      "id" : "ML70",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "vars4where_in",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "58115b3ab982b57b41bb54b2c74a7e48a16a5c9a4b9f56ab00acbfa420c83e72",
+      "status" : "pass",
+      "submission" : "ML66-ML70",
+      "submission_seconds" : 23.25
+    },
+    {
+      "description" : "pipe-delimited list preserves a phrase with a space",
+      "id" : "ML71",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "vars4where_in",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "bf7e7e211d0564a4ff05a53802784ca0d010c0d55b08758e7b40c6be493f6e65",
+      "status" : "pass",
+      "submission" : "ML71-ML80",
+      "submission_seconds" : 23.79
+    },
+    {
+      "description" : "separate ordinary and coded missing responses",
+      "id" : "ML72",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "countm",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "90672c772d34b838117e28bb8043696ebebbb0a4ce3132860a0cfed7890eab20",
+      "status" : "pass",
+      "submission" : "ML71-ML80",
+      "submission_seconds" : 23.79
+    },
+    {
+      "description" : "repeated coded responses are counted independently",
+      "id" : "ML73",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "countm",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "374264c7e97cb657988a3a2b42e952e7e1d2ae4d8e5155b74b1a91c2aa739f2f",
+      "status" : "pass",
+      "submission" : "ML71-ML80",
+      "submission_seconds" : 23.79
+    },
+    {
+      "description" : "signed values and zero are all valid responses",
+      "id" : "ML74",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "countm",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "e316b313091ba176c92fd29834d063bca736117e007374affc3dcba72d05f1c9",
+      "status" : "pass",
+      "submission" : "ML71-ML80",
+      "submission_seconds" : 23.79
+    },
+    {
+      "description" : "empty input still produces an aggregate row",
+      "id" : "ML75",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "countm",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "de8cf13b4c30339491c01f32eb95ee0d768f34d3ee2cc45341714909bb18c28c",
+      "status" : "pass",
+      "submission" : "ML71-ML80",
+      "submission_seconds" : 23.79
+    },
+    {
+      "description" : "format metadata names the date format",
+      "id" : "ML76",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "getdsdvarsfmt",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "911faafd904de5de6418a70ad01f1c22cc51efafa2a2df5a1c376da7b861ff51",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "format metadata distinguishes formatted and unformatted numerics",
+      "id" : "ML77",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "getdsdvarsfmt",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "2ab8952f93981fc981532d8961af38cbd477dab2118a8e442b35a8bab1b12a36",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "format metadata retains the character format",
+      "id" : "ML78",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "getdsdvarsfmt",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "7b5a21db7682d29e82b3d9595272701e566f9a84bfd9601d1a14699581419bc2",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "format metadata includes a numeric column with no format",
+      "id" : "ML79",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "getdsdvarsfmt",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "d596c41d0fbf4157a6d434badd93278e151ee39c8b5994ea382857e3b90bed58",
+      "status" : "pass",
+      "submission" : "ML56-ML79",
+      "submission_seconds" : 23.2
+    },
+    {
+      "description" : "case-insensitive matching preserves descriptor order",
+      "id" : "ML80",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "VarnamesInDsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "36f3ea5cb8026a68ab8487675b3bebb36208fd90b5aab969bd5da7daebeb8368",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "complement preserves original descriptor positions",
+      "id" : "ML81",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "VarnamesInDsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "f92fdef9b8b98ea39ba44baaf07281362e3a5e6c4bdcb5c60be68d4e5478d08c",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "default layout omits the VARNUM column",
+      "id" : "ML82",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "VarnamesInDsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "774b8996195951dd66d459dbbc58330ee89d6b08b9473f873b44401f5350d99e",
+      "status" : "pass",
+      "submission" : "ML81-ML90",
+      "submission_seconds" : 23.93
+    },
+    {
+      "description" : "regex that matches no names returns zero observations",
+      "id" : "ML83",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "VarnamesInDsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "b34063f87f54fd551b0359f4ac1d92f269c1e849b3cf54a28d8f35ca81a28945",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "mixed byte lengths are summed separately by variable type",
+      "id" : "ML84",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "vars_length_dsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "aad2cd804c2d81342f00fa7ee294a6543731660f86d2bd1b23e3377a164b5cf9",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "one numeric field has its exact storage length",
+      "id" : "ML85",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "vars_length_dsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "ef12edc5009306f5da9c00fe2af859d60637d6b3704c8220f027d0953473e84d",
+      "status" : "pass",
+      "submission" : "ML81-ML90",
+      "submission_seconds" : 23.93
+    },
+    {
+      "description" : "custom aggregate field contains the sum for all character matches",
+      "id" : "ML86",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "vars_length_dsd",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "fc0253df5f21972c6a282ef455f3a3711d76a13eda1776e8e383d510be13dd37",
+      "status" : "pass",
+      "submission" : "ML81-ML90",
+      "submission_seconds" : 23.93
+    },
+    {
+      "description" : "append a suffix only to the selected numeric variable",
+      "id" : "ML87",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_Add_Suffix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "bbe5ba2b5286020cb73f4254c5bf0e1d21044ddb35bb15e8fd5b73c61fb2ea84",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "append a suffix to character and numeric names",
+      "id" : "ML88",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_Add_Suffix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "a363fc3f082d02d464ffbef1f15f28998ea66be3bd7d50a34b71a9f96ecc565b",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "append a numeric suffix to two adjacent field names",
+      "id" : "ML89",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_Add_Suffix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "2f37b79083049e8563919a25998c19aa7a32fe082e63a4497fb5bd1c163ce583",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "prefix replacement stops after one numeric suffix",
+      "id" : "ML90",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_OldPrefix2NewPrefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "ae49403d9186e8c64311a882e34a189604cb4e03aa64c6b9690cc273a3675d5d",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "prefix replacement covers all requested numeric suffixes",
+      "id" : "ML91",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_OldPrefix2NewPrefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "7e58ef6e29e6e4e18b7a0ca226dc75215da5e78638e32c3b4f5ae6854c66472a",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "zero count preserves the descriptor",
+      "id" : "ML92",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "Rename_OldPrefix2NewPrefix",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "00606ba8191ccc4caea5110de3f6ff2ad8e6eabd4f59f5627fe31c36adb6492e",
+      "status" : "pass",
+      "submission" : "ML80-ML92",
+      "submission_seconds" : 23.76
+    },
+    {
+      "description" : "prefix every field when the exclusion list is empty",
+      "id" : "ML93",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "prefixvars",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "075985155ee2afd7fdf9a9641f746c95e53b1419470dd845f1bc363f55d8f044",
+      "status" : "pass",
+      "submission" : "ML93-ML99",
+      "submission_seconds" : 24.62
+    },
+    {
+      "description" : "exclude one field using an uppercase name",
+      "id" : "ML94",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "prefixvars",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "3e982c73b6d28e67456eb9e91ebb41d669f7d0988bc1f8885f33d7bba69c22d8",
+      "status" : "pass",
+      "submission" : "ML93-ML99",
+      "submission_seconds" : 24.62
+    },
+    {
+      "description" : "case-insensitive matching applies to every exclusion",
+      "id" : "ML95",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "prefixvars",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "98358fec4ee8b102a033a5fe966d1c4be8870756d3a6e63f1fce270d77fe44ae",
+      "status" : "pass",
+      "submission" : "ML91-ML100",
+      "submission_seconds" : 23.24
+    },
+    {
+      "description" : "requested output contains the singleton numeric key",
+      "id" : "ML96",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "rm_all_dups4var",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "486dd102a4963085126ff8b9bb47526376efbc45df39b1b35b5df65d4142529b",
+      "status" : "pass",
+      "submission" : "ML91-ML100",
+      "submission_seconds" : 23.24
+    },
+    {
+      "description" : "all repeated keys produce an empty named output",
+      "id" : "ML97",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "rm_all_dups4var",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "9b367e30221cb5b546153705851147ee4815d0edaeb8c9ae2f057d5584ade56f",
+      "status" : "pass",
+      "submission" : "ML91-ML100",
+      "submission_seconds" : 23.24
+    },
+    {
+      "description" : "singleton filter leaves the unrelated WORK.B dataset intact",
+      "id" : "ML98",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "rm_all_dups4var",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "f7089d45cf91306e46dbc4bc18b9752b1501e8cbfa53ab3bc5d862ca1ba26609",
+      "status" : "pass",
+      "submission" : "ML91-ML100",
+      "submission_seconds" : 23.24
+    },
+    {
+      "description" : "grouped scaling uses each group minimum and maximum",
+      "id" : "ML99",
+      "job_polls" : 4,
+      "library" : "installed",
+      "macro" : "scale4range",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "1e386b8fedf242e4b78678af0e13dc5fd825c6360ff0c71c610b3155c7a61a14",
+      "status" : "pass",
+      "submission" : "ML93-ML99",
+      "submission_seconds" : 24.62
+    },
+    {
+      "description" : "ungrouped range scaling reads the original input and keeps fractions",
+      "id" : "ML100",
+      "job_polls" : 4,
+      "library" : "corrected_copy",
+      "macro" : "scale4range",
+      "mcp_status" : "COMPLETE",
+      "source_sha256" : "4031913ce756876e1023040a237e15986086c725cdbd4a9c35ad6f3d50df14d1",
+      "status" : "pass",
+      "submission" : "ML91-ML100",
+      "submission_seconds" : 23.24
+    }
+  ],
+  "round" : 2,
+  "submission" : "Local Windows .sas paths containing a space, followed by MCP PID polling"
+}

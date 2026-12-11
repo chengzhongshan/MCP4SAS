@@ -1,0 +1,38 @@
+diff --git a/Macros/dsd2matrix.sas b/Macros/dsd2matrix.sas
+--- a/Macros/dsd2matrix.sas
++++ b/Macros/dsd2matrix.sas
+@@ -5,6 +5,6 @@
+ run;
+ proc transpose data=&dsd out=&matrix_out(drop=_name_);
+ var &data_var;
+-by &row_var sorted;
++by &row_var;
+ id &col_var;
+ run;
+diff --git a/Macros/longdsd2matlabmatrix.sas b/Macros/longdsd2matlabmatrix.sas
+--- a/Macros/longdsd2matlabmatrix.sas
++++ b/Macros/longdsd2matlabmatrix.sas
+@@ -22,7 +22,20 @@
+ proc export data=&dsdout(drop=&var_row) outfile="&outdir4matrix/matrix.tab" replace
+ dbms=tab;putnames=no;
+ run;
+-proc export data=&dsdout(drop=&var_row obs=0) outfile="&outdir4matrix/collabels.txt" replace
+-dbms=tab;putnames=yes;
+-run;
++data _null_;
++    file "&outdir4matrix/collabels.txt" lrecl=32767;
++    length header $32767 column_name $32;
++    matrix_id=open("&dsdout",'i');
++    if matrix_id <= 0 then do;
++        putlog 'ERROR: Cannot open the matrix to export column labels.';
++        stop;
++    end;
++    do column_index=1 to attrn(matrix_id,'NVARS');
++        column_name=varname(matrix_id,column_index);
++        if upcase(column_name) ne upcase("&var_row") then
++            header=catx('09'x,header,column_name);
++    end;
++    close_result=close(matrix_id);
++    put header;
++run;
+ %end;

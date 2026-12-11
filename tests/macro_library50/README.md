@@ -1,0 +1,66 @@
+# Windows SAS macro library validation through the Perl MCP server
+
+## Round 1
+
+The 50 cases call 17 primary macros from the supplied SAS autocall library.
+The harness checks the earlier tracked programs, generators, and manifests
+before it starts SAS. Sixteen primary macros had no earlier references in that
+inventory. The prior `n26_longdsd2matlabmatrix` workflow tested basic pivots.
+ML42 through ML44 exercise special missing values, numeric IDs, and export to a
+selected SAS home. The harness runs only the case IDs in this directory.
+
+Forty-six cases passed with the installed library, and four passed with
+corrected macro copies. The export case exposed a missing `dir4local_sas_home`
+argument in the Perl MCP server. The server now advertises the argument and
+forwards it to the Perl runner. ML44 confirms that SAS opens the selected
+directory and creates the matrix files there. Two macro library defects also
+affected the output.
+`dsd2matrix` passed `sorted` as a BY variable after sorting the input, and
+`longdsd2matlabmatrix` wrote an incomplete column header on this Windows SAS
+installation. [Run evidence](results.json) records the original failures and
+the verification runs with the corrected macro copies.
+
+Run the suite from the repository root in Cygwin with native Windows Python
+and an existing `winlocal` SASPy configuration:
+
+```bash
+export PIPELINE_PYTHON_BIN="$(cygpath -am "$USERPROFILE/anaconda3/python.exe")"
+perl tests/macro_library50/run_live.pl --live \
+  --config "$(cygpath -am "$USERPROFILE/sascfg_winlocal_sasjava.py")" \
+  --library "$(cygpath -au 'H:/F_Queens/360yunpan/SASCodesLibrary/SAS-Useful-Codes/Macros')" \
+  --out "${TMPDIR:-/tmp}/mcp4sas-macro-library50-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+The harness starts its own loopback `server.pl` and uses the SASPy tool. Each
+case has its own SAS source, an independently chosen expected value, and a
+runtime success marker. The log must identify the source of each expected
+macro in the supplied library. The export case uses a dedicated SAS home and
+verifies the matrix and both label files. All other data stays in SAS WORK.
+
+The output directory retains the generated SAS programs, MCP responses, and
+logs. Use `--only ML44,ML45 --batch-size 1` with a new directory to investigate
+specific new cases. With the original library files, the suite exits nonzero
+for ML39 through ML41 and ML44. Apply the separate [library patch](library-corrections.patch)
+from a copy of the library root with `git apply --ignore-space-change PATCH`.
+Point `--library` to that copy's `Macros` directory to verify the four cases.
+
+## Round 2
+
+ML51 through ML100 cover 15 different primary macros, including regex lists,
+quoted filters, missing-value summaries, descriptor queries, renaming, and
+range scaling. The harness checks the primary macros against both the older
+tracked test corpus and the first round. Round 2 submits `.sas` files whose
+Windows paths contain a space and retrieves the finished jobs through MCP
+PID polling.
+
+Use the same command above with `--round 2` and a new output directory. Use
+`--round 2 --only ML51,ML52` to select specific cases in this round. See the
+[per-case results](results_round2.json) for the SAS run evidence.
+
+The second round found eight library defects. They affected numeric list
+indices, pipe-delimited filters, SQL missing counts, exact name matches, mixed
+case prefix exclusions, singleton output, and ungrouped scaling. The
+[round 2 library patch](library-corrections_round2.patch) was applied and
+verified on a copy of the library. To reproduce those checks, apply that patch
+from the copy's root using `git apply --ignore-space-change PATCH` and pass the
+copy's `Macros` directory to `--library`.
