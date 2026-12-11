@@ -64,3 +64,28 @@ case prefix exclusions, singleton output, and ungrouped scaling. The
 verified on a copy of the library. To reproduce those checks, apply that patch
 from the copy's root using `git apply --ignore-space-change PATCH` and pass the
 copy's `Macros` directory to `--library`.
+
+## Round 3
+
+ML101 through ML600 cover 20 additional primary macros. Each family crosses
+five input shapes with five concrete inputs. The cases cover string and
+macro argument handling, dataset and library lookup, descriptors, formats,
+SQL expressions, matrix completion, statistical tails, and combinatorics.
+The runner audits both earlier rounds and the tracked historical catalogs
+before submitting SAS. Each case has a Perl-generated expected value and a
+runtime marker. The saved evidence records source and expected-value hashes,
+macro provenance, completion status, and the MCP input mode.
+
+Use the Round 1 command with `--round 3` and a new output directory. The
+default batch size is 25, which runs one family per SAS session. The suite
+alternates inline SAS and Windows `.sas` paths containing a space. Add
+`--only ML101,ML102` to run a subset. See the
+[round 3 results](results_round3.json) for the live Windows SAS evidence.
+
+All 500 cases finished with verified results. The original macro sources
+passed 400 cases. The remaining 100 ran against four corrected macro copies.
+The corrections address an autocall timeout, whole-word removal, SAS dataset
+name length, and two-sided Z-score precision. From a copy of the library root,
+apply the [round 3 library patch](library-corrections_round3.patch) with
+`git apply --ignore-space-change PATCH` and point `--library` to the copy's
+`Macros` directory to reproduce the corrected runs.

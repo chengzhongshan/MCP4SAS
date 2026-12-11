@@ -1,0 +1,59 @@
+diff --git a/Macros/incr_value2div_by_num.sas b/Macros/incr_value2div_by_num.sas
+index cc7a119..ea619a4 100644
+--- a/Macros/incr_value2div_by_num.sas
++++ b/Macros/incr_value2div_by_num.sas
+@@ -1,5 +1,3 @@
+-*Note: this macro will get the smallest value that can be moded by the input denominator;
+-*If the macro get_value_or_fold=0, then the smallest fold is retured;
+-*otherwise, the smallest value that can be divided will be kept!;
++/* Return the ceiling of the quotient or its corresponding multiple. */
+ %macro incr_value2div_by_num(
+ numerator=101,
+diff --git a/Macros/remove_wrd.sas b/Macros/remove_wrd.sas
+index f849edb..79c0e16 100644
+--- a/Macros/remove_wrd.sas
++++ b/Macros/remove_wrd.sas
+@@ -9,5 +9,5 @@ it in the sentence, and then remove it!*/
+     %let word=%str( )%nrbquote(&wrd);
+     %let answer=;
+-    %let i=%index(&sentence,&word);
++    %let i=%index(&sentence%str( ),&word%str( ));
+     %if &i and &word^=%str( ) %then %do;
+        %if &i>1 %then %let answer=%qsubstr(&sentence,1,&i-1);
+diff --git a/Macros/trunc_dsdname.sas b/Macros/trunc_dsdname.sas
+index dcc68dc..cb89d7f 100644
+--- a/Macros/trunc_dsdname.sas
++++ b/Macros/trunc_dsdname.sas
+@@ -3,12 +3,12 @@
+ /*dsdname can not contain more than 32 chracters;*/
+ /*Revised it accordingly;*/
+-%if &st_substr<%length(&dsdname) %then %do;
+-  %let dsdname=%sysfunc(prxchange(s/\W+/_/,-1,&dsdname));
+-  %let dsdname=%substr(&dsdname,&st_substr);
+-  &dsdname
++%local normalized remaining;
++%let normalized=%sysfunc(prxchange(s/\W+/_/,-1,%superq(dsdname)));
++%if &st_substr>=1 and &st_substr<=%length(%superq(normalized)) %then %do;
++  %let remaining=%eval(%length(%superq(normalized))-&st_substr+1);
++  %substr(&normalized,&st_substr,%sysfunc(min(32,&remaining)))
+ %end;
+ %else %do;
+-  %put "You input substr start position is longer than that of &dsdname";
+-  %put "We will not truncate your input dsdname!";
++  %put The requested start is outside the dataset name.;
+   &dsdname
+ %end;
+diff --git a/Macros/zscroe2p.sas b/Macros/zscroe2p.sas
+index db11791..b8f8413 100644
+--- a/Macros/zscroe2p.sas
++++ b/Macros/zscroe2p.sas
+@@ -2,8 +2,5 @@
+ data &dsdout;
+ set &dsdin;
+-pval= probnorm(&Zscore_var);
+-/*pval=cdf('normal',&Zscore_var);*/
+-if (pval > .5)  then pval= 1 - pval;
+-pval= 2*pval;
++pval=2*probnorm(-abs(&Zscore_var));
+ *SAS only can obtain pval no more less than 1e-16;
+ if pval=0 then pval=1e-16;
