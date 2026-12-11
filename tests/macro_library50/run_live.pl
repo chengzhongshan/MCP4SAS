@@ -23,16 +23,17 @@ GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
     'round=i' => \$round, 'target=s' => \$profile)
     or die "Invalid options\n";
-$batch_size //= (5, 5, 25, 20, 20)[$round-1];
-my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl cases_online_samples_round2.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1|2|3|4|5] [--only ID,ID] [--batch-size N]\n"
+$batch_size //= (5, 5, 25, 20, 20, 20)[$round-1];
+my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl
+    cases_online_samples_round2.pl cases_online_samples_round3.pl);
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..6] [--only ID,ID] [--batch-size N]\n"
     unless $live && $out && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files
         && ($profile eq 'winlocal' || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
     if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
 die "SAS OnDemand requires --library for the macro rounds 1 through 3\n"
     if $profile eq 'oda' && $round < 4 && !$library;
-die "The self-contained SAS OnDemand rounds 4 and 5 do not require --library\n"
+die "The self-contained SAS OnDemand rounds 4 through 6 do not require --library\n"
     if $profile eq 'oda' && $round >= 4 && $library;
 
 my $repo = abs_path("$Bin/../..");
@@ -186,10 +187,12 @@ my $library_win = $macros ? sas_path($macros) : undef;
 my $cfg_path = $cfg ? sas_path($cfg) : undef;
 my $file_input_label = $profile eq 'oda' ? 'MCP client SAS file path' : 'Windows SAS file path';
 my @results;
-my $submission_timeout = $round == 5 ? 240 : 120;
+my $submission_timeout = $round >= 5 ? 240 : 120;
 $| = 1;
 print "Starting ", scalar(@selected), " cases in ", scalar(@batches), " SAS submissions ($profile). Results: $target\n";
+my $batch_number = 0;
 for my $batch (@batches) {
+    ++$batch_number;
     my $label = @$batch == 1 ? $batch->[0]{id} : "$batch->[0]{id}-$batch->[-1]{id}";
     # An explicit SAS HOME is exercised separately as it changes file paths.
     my $stage;
@@ -205,11 +208,12 @@ for my $batch (@batches) {
         $code .= SAS_ODA_Macro_Work::export_assertion() if $batch->[0]{local_home};
     }
     $code = "ods exclude all;\n$code" if $round == 3;
-    $code = "ods graphics off;\n$code" if $round == 5;
+    $code = "ods graphics off;\n$code" if $round >= 5;
     my ($first_case_number) = $batch->[0]{id} =~ /^(?:ML)(\d+)$/;
     my $file_submission = $round == 2
         || ($round == 3 && int(($first_case_number - 101) / 25) % 2 == 0)
-        || ($round >= 4 && int(($first_case_number - 601) / 20) % 2 == 0);
+        || (($round == 4 || $round == 5) && int(($first_case_number - 601) / 20) % 2 == 0)
+        || ($round == 6 && $batch_number % 2 == 1);
     my $input = $code;
     if ($file_submission) {
         my $program_path = "$target/$label source.sas";

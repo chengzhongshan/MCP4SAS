@@ -164,3 +164,29 @@ matrix and both label files from inside SAS before the session closes.
 Round 4 is self-contained. Use `--target oda --round 4` without `--library`.
 The [earlier-round ODA results](results_rounds1_to4_oda.json) cover all 1,100
 cases and compare their source hashes and outcomes with the Windows runs.
+
+## Round 6
+
+ML1601 through ML2100 cover 25 new techniques with 20 synthetic cases each.
+They exercise age and week-number boundaries, quote and missing-value handling,
+compiled DATA step functions, dataset generations, composite index metadata,
+and report subtotals. Statistical checks include interrater agreement, PRESS
+residuals, Cronbach alpha, cluster centroids, and randomized block designs.
+SAS computes each result and compares it with an expectation derived in Perl.
+For randomized designs, the assertions check allocation, uniqueness, and
+coverage within each block or stratum.
+
+The runner audits the new programs against the 1,600 earlier cases in this
+catalog series and the tracked SAS files. It alternates between `.sas` file
+and inline submission through the Perl MCP server. The cases use SAS WORK
+and run without a user macro library.
+
+```bash
+perl tests/macro_library50/run_live.pl --live --round 6 --target oda \
+  --out "${TMPDIR:-/tmp}/mcp4sas-oda-round6-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+For Windows SAS, use the Round 4 command with `--round 6`. To replay a
+subset on either backend, add `--only ML1601,ML1602` and use a new output
+directory. The [round 6 results](results_round6.json) compare the live status
+and runtime assertions from both backends for every case.
