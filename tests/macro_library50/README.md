@@ -127,3 +127,18 @@ tracked SAS programs. This round turns off ODS graphics and allows four minutes
 per batch for model fitting and ODS table capture. The
 [round 5 results](results_round5.json) record the sample titles, audit, and
 verified result of each case.
+
+### Run the sample suite on SAS OnDemand for Academics
+
+Use an existing SASPy `oda` profile and an unused output directory:
+
+```bash
+perl tests/macro_library50/run_live.pl --live --target oda --round 5 \
+  --out "${TMPDIR:-/tmp}/mcp4sas-oda-round5-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+The runner also accepts `--config` for an explicit SASPy configuration. The
+sample rounds use SAS WORK in fresh sessions and exercise both inline and file
+submission through a separate MCP server. All 500 Round 5 cases passed on
+OnDemand across 25 submissions, using the same SAS source and expected values
+as the Windows run. See the [SAS OnDemand results](results_round5_oda.json).

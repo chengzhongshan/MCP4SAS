@@ -17,13 +17,20 @@ use Time::HiRes qw(time sleep);
 my ($out, $library, $config, $only, $live);
 my $batch_size;
 my $round = 1;
+my $profile = 'winlocal';
 GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
-    'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size, 'round=i' => \$round)
+    'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
+    'round=i' => \$round, 'target=s' => \$profile)
     or die "Invalid options\n";
 $batch_size //= (5, 5, 25, 20, 20)[$round-1];
 my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl cases_online_samples_round2.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR --config WINLOCAL_CONFIG [--library MACROS] [--round 1|2|3|4|5] [--only ID,ID] [--batch-size N]\n"
-    unless $live && $out && ($round >= 4 || $library) && $config && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files;
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1|2|3|4|5] [--only ID,ID] [--batch-size N]\n"
+    unless $live && $out && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files
+        && ($profile eq 'winlocal' || $profile eq 'oda');
+die "Windows SAS requires --config and the macro rounds also require --library\n"
+    if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
+die "SAS OnDemand supports the self-contained sample rounds 4 and 5 without --library\n"
+    if $profile eq 'oda' && ($round < 4 || $library);
 
 my $repo = abs_path("$Bin/../..");
 my @catalogs;
@@ -62,9 +69,9 @@ die "Unknown case ID: $_\n" for grep { !$available{$_} } keys %selected;
 my @selected = grep { $selected{$_->{id}} } @$cases;
 die "No cases selected\n" unless @selected;
 
-my $cfg = abs_path($config);
+my $cfg = $config ? abs_path($config) : undef;
 my $macros = $library ? abs_path($library) : undef;
-die "SASPy configuration file must exist\n" unless $cfg && -f $cfg;
+die "SASPy configuration file must exist\n" if $config && (!$cfg || !-f $cfg);
 die "SAS macro directory must exist\n" if $library && (!$macros || !-d $macros);
 my $target = File::Spec->file_name_is_absolute($out) || $out =~ m{^[A-Za-z]:[/\\]}
     ? $out : File::Spec->rel2abs($out);
@@ -172,11 +179,12 @@ push @batches, [@batch] if @batch;
 
 my $json = JSON::PP->new->canonical->pretty;
 my $library_win = $macros ? sas_path($macros) : undef;
-my $cfg_win = sas_path($cfg);
+my $cfg_path = $cfg ? sas_path($cfg) : undef;
+my $file_input_label = $profile eq 'oda' ? 'MCP client SAS file path' : 'Windows SAS file path';
 my @results;
 my $submission_timeout = $round == 5 ? 240 : 120;
 $| = 1;
-print "Starting ", scalar(@selected), " novel cases in ", scalar(@batches), " SAS submissions. Results: $target\n";
+print "Starting ", scalar(@selected), " cases in ", scalar(@batches), " SAS submissions ($profile). Results: $target\n";
 for my $batch (@batches) {
     my $label = @$batch == 1 ? $batch->[0]{id} : "$batch->[0]{id}-$batch->[-1]{id}";
     # An explicit SAS HOME is exercised separately as it changes file paths.
@@ -200,9 +208,10 @@ for my $batch (@batches) {
         $input = sas_path($program_path);
     }
     my $out_log = "$target/$label.log";
-    my %arguments = (sas_codes_or_file => $input, saspy_cfgname => 'winlocal', saspy_cfgfile => $cfg_win,
+    my %arguments = (sas_codes_or_file => $input, saspy_cfgname => $profile,
         wait_seconds => ($round > 1 ? 0 : 20), max_log_chars => 0,
         run_timeout_seconds => $submission_timeout, persistent => 'false', output_file => sas_path($out_log));
+    $arguments{saspy_cfgfile} = $cfg_path if defined $cfg_path;
     $arguments{local_sas_macro_dir} = $library_win if defined $library_win;
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
@@ -251,9 +260,11 @@ for my $batch (@batches) {
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
             ($stage ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }
-    save("$target/results.json", $json->encode({ execution => 'Perl server.pl via Windows SASPy', round => $round,
-        submission_method => $round == 1 ? 'inline SAS source'
-            : $round == 2 ? 'Windows SAS file path' : 'Windows SAS file path or inline SAS source',
+    save("$target/results.json", $json->encode({
+        execution => $profile eq 'oda' ? 'Perl server.pl via SAS OnDemand for Academics' : 'Perl server.pl via Windows SASPy',
+        round => $round, profile => $profile,
+        submission_method => $round == 1 ? 'inline SAS source' : $round == 2 ? $file_input_label
+            : "$file_input_label or inline SAS source",
         ($sample_audit ? (sample_audit => $sample_audit) : ()),
         historical_primary_macros => [sort keys %seen], explicit_local_home_advertised =>
             $tool->{inputSchema}{properties}{dir4local_sas_home} ? JSON::PP::true : JSON::PP::false,
