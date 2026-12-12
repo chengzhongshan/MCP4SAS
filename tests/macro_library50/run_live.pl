@@ -23,18 +23,18 @@ GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
     'round=i' => \$round, 'target=s' => \$profile)
     or die "Invalid options\n";
-$batch_size //= (5, 5, 25, 20, 20, 20, 20, 20)[$round-1];
+$batch_size //= (5, 5, 25, 20, 20, 20, 20, 20, 20)[$round-1];
 my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl
     cases_online_samples_round2.pl cases_online_samples_round3.pl cases_online_samples_round4.pl
-    cases_online_samples_round5.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..8] [--only ID,ID] [--batch-size N]\n"
+    cases_online_samples_round5.pl cases_online_samples_round6.pl);
+die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..9] [--only ID,ID] [--batch-size N]\n"
     unless $live && $out && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files
         && ($profile eq 'winlocal' || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
     if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
 die "SAS OnDemand requires --library for the macro rounds 1 through 3\n"
     if $profile eq 'oda' && $round < 4 && !$library;
-die "The self-contained SAS OnDemand rounds 4 through 8 do not require --library\n"
+die "The self-contained SAS OnDemand rounds 4 through 9 do not require --library\n"
     if $profile eq 'oda' && $round >= 4 && $library;
 
 my $repo = abs_path("$Bin/../..");

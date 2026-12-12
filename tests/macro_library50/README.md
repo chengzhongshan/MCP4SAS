@@ -241,3 +241,27 @@ For Windows SAS, use the Round 4 command with `--round 8`. Add
 `--only ML2601,ML2602` to replay a subset with a new output directory. The
 [round 8 results](results_round8.json) record the book references, source and
 expectation hashes, and each backend's verified runtime assertions.
+
+## Round 9
+
+ML3101 through ML3600 add 500 original fixtures inspired by 18 SAS book sample
+collections. The catalog covers 25 techniques with four input shapes and five
+variants each. The cases check binary and delimited I/O, positional updates,
+dataset metadata, SQL, and statistical results such as Fisher's exact test,
+Kruskal–Wallis and log-rank statistics, and predictions from a stored model.
+Perl calculates the expected values independently of SAS.
+
+The harness checks normalized source against the 3,100 earlier catalog cases
+and the tracked SAS programs. It submits inline code and `.sas` files through
+the Perl MCP server. Generated files and tables use SAS temporary storage.
+The `PROC TRANSPOSE LET` cases intentionally exercise duplicate-ID warnings.
+
+```bash
+perl tests/macro_library50/run_live.pl --live --round 9 --target oda \
+  --out "${TMPDIR:-/tmp}/mcp4sas-oda-round9-$(date +%Y%m%d_%H%M%S)-$$"
+```
+
+For Windows SAS, use the Round 4 command with `--round 9`. Add
+`--only ML3101,ML3102` to replay a subset with a new output directory. The
+[round 9 results](results_round9.json) record the book references, source and
+expectation hashes, and verified runtime assertions for both backends.
