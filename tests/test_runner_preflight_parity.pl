@@ -1,6 +1,15 @@
 ﻿use strict;use warnings;use FindBin;use Test::More;
 use IPC::Open3 qw(open3);
 use Symbol qw(gensym);
+use lib "$FindBin::Bin/../MCPDeps";
+use SAS_Source_Analysis;
+my $percent=q{%macro text; %let suffix=%str( %%); %mend; %actual_macro;};
+is_deeply(SAS_Source_Analysis::analyze_source($percent)->{findings},[],
+    'escaped percent leaves the following parenthesis and MEND unmasked');
+like(SAS_Source_Analysis::macro_dependency_view($percent),qr/%actual_macro/,
+    'source after the escaped percent retains macro dependencies');
+is(SAS_Source_Analysis::analyze_source(q{%let x=%str(%%%); })->{findings}[0]{type},
+    'unclosed_macro_invocation','only the first two percent characters are consumed as a pair');
 for my $name(qw(run_sas_codes_or_files_in_ODA.pl run_sas_codes_or_script_in_ODA.pl)){
  open my$f,'<',"$FindBin::Bin/../$name"or die$!;my$s=do{local$/;<$f>};
  like($s,qr/if \(SAS_Source_Analysis::include_target_needs_runtime_resolution\(\$target\)\) \{.*?next;.*?my \$remote_target = normalize_remote_include_path/s,"$name defers dynamic target before remote resolution");

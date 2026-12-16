@@ -28,7 +28,7 @@ def macro_quote_span(text, offset):
     body = match.end()
     i, depth, children = body, 1, []
     while i < len(text):
-        if text[i] == '%' and text[i+1:i+2] in ('(', ')', "'", '"'):
+        if text[i] == '%' and text[i+1:i+2] in ('%', '(', ')', "'", '"'):
             i += 2
             continue
         child = macro_quote_span(text, i) if text[i] == '%' else None

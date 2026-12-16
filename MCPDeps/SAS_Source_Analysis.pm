@@ -24,7 +24,7 @@ sub is_builtin_macro_name {
 }
 
 # Macro quoting is a separate lexical context: apostrophes may be unmatched,
-# and %(/%)/%' encode literal delimiters rather than SAS source syntax.
+# and %(/%)/%'/%% encode literal characters rather than SAS source syntax.
 sub _macro_quote_span {
     my ($text,$offset)=@_;
     return unless substr($text,$offset) =~ /^%(str|nrstr|quote|nrquote|bquote|nrbquote|superq)\b\s*\(/i;
@@ -35,7 +35,7 @@ sub _macro_quote_span {
     my $len=length($text);
     while ($i<$len) {
         my $ch=substr($text,$i,1);
-        if ($ch eq '%' && substr($text,$i+1,1) =~ /^[()'"]$/) { $i+=2; next; }
+        if ($ch eq '%' && substr($text,$i+1,1) =~ /^[%()'"]$/) { $i+=2; next; }
         if ($ch eq '%' && (my $child=_macro_quote_span($text,$i))) {
             push @children,$child;
             $i=$child->{end}; next;
