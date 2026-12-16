@@ -43,6 +43,7 @@ sub instructions {
     my ($text) = @_;
     $text //= '';
     return '' unless length $text;
+    my $java_executable = qr/\bjava(?:\.exe)?(?=[\s"':,]|$)/i;
     my $body;
     if ($text =~ /SSPIAuthException|SEC_E_NO_CREDENTIALS|security package failed while authenticating/i) {
         $body = "Windows IOM authentication failed. Check the local SAS account, SSPI DLL path\n"
@@ -64,7 +65,9 @@ sub instructions {
     } elsif ($text =~ /(?:sas\.rutil(?:\.nls)?|sastpj\.rutil)\.jar|(?:NoClassDefFoundError|ClassNotFoundException)[^\n]*(?:com[.\/]sas[.\/].*encryp|sas[.\/]rutil)|exception was thrown during the encryption key exchange/i) {
         $body = "This error can occur when SAS encryption JARs are missing or the IOM classpath\n"
           . "is incomplete. Verify the files and preserve the full exception if it continues.\n" . encryption_instructions();
-    } elsif ($text =~ /(?:java[^\n]*(?:command not found|No such file|does not exist|not found))|(?:Cannot run program|FileNotFoundError)[^\n]*java|could not (?:create|start) the Java Virtual Machine|unable to (?:start|find)[^\n]*java/i) {
+    } elsif ($text =~ /$java_executable[^\n]*(?:command not found|No such file|does not exist|not found)/i
+        || $text =~ /(?:Cannot run program|FileNotFoundError|unable to (?:start|find))[^\n]*$java_executable/i
+        || $text =~ /could not (?:create|start) the Java Virtual Machine/i) {
         $body = "Java could not be located or started. Install Java using your platform installer,\n"
           . "or set SASPY_JAVA (Unix) / SASPY_JAVA_WIN (Windows) to an existing Java executable.\n"
           . "If SASPY_CFGFILE selects a custom profile, check its 'java' and 'javaparms' values.\n"

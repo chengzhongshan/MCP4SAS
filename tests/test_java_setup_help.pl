@@ -28,6 +28,10 @@ my $sspi=SAS_Java_Help::instructions('SSPIAuthException: SEC_E_NO_CREDENTIALS');
 like($sspi,qr/WINDOWS_LOCAL_IOM_SSPI/,'SSPI failure gets its own troubleshooting guide');
 unlike($sspi,qr/pid=2494/,'SSPI failure does not recommend downloading encryption JARs');
 like(SAS_Java_Help::instructions('FileNotFoundError: /missing/java'),qr/SASPY_JAVA/,'missing Java executable gets runtime guidance');
+like(SAS_Java_Help::instructions('Cannot run program "C:/java/bin/java.exe": CreateProcess error=2'),qr/SASPY_JAVA/,
+    'missing Windows Java executable gets runtime guidance');
+is(SAS_Java_Help::instructions('SASConfigNotFoundError: Configuration path /mnt/c/sascfg_winlocal_sasjava.py does not exist.'),
+    '', 'a missing SASPy config whose filename contains java gets no Java guidance');
 like(SAS_Java_Help::instructions('java.lang.ClassNotFoundException: pyiom.saspy2j'),qr/Java bridge/,'missing bridge gets SASPy package guidance');
 is(SAS_Java_Help::instructions('No SAS process attached'),'', 'generic session loss does not imply a Java dependency problem');
 is(SAS_Java_Help::instructions('ERROR: Procedure PRIN not found.'),'','SAS programming errors get no Java instructions');
@@ -53,6 +57,10 @@ print {$stub} <<'PY';
 class SASsession:
     def __init__(self, **kwargs):
         import logging
+        import os
+        cfgfile = kwargs.get('cfgfile')
+        if cfgfile and not os.path.isfile(cfgfile):
+            raise FileNotFoundError(cfgfile)
         logging.getLogger('saspy.sasioiom').critical('Java Error: java.lang.NoClassDefFoundError: com/sas/services/security/encryption/Cipher')
         raise RuntimeError('No SAS process attached. SAS process has terminated unexpectedly.')
 PY
@@ -72,6 +80,23 @@ isnt($? >> 8,0,'actual CLI still fails when its connection fails');
 like($stdout.$stderr,qr/pid=2494/,'actual CLI connection failure prints the download link');
 like($stdout.$stderr,qr/sastpj\.rutil\.jar/,'actual CLI prints extraction/file instructions');
 unlike($stdout.$stderr,qr/password may be wrong/,'Java setup error is not presented as a password diagnosis');
+SKIP: {
+    skip 'requires native Windows Python from Cygwin', 2 unless $^O eq 'cygwin'
+        && SAS_ODA_Runner::_python_uses_windows_paths($ENV{PIPELINE_PYTHON_BIN});
+    my $config = File::Spec->catfile($fixture, 'SASPy test config.py');
+    open my $config_file, '>', $config or die $!;
+    close $config_file or die $!;
+    my $probe_error = gensym;
+    my $probe = open3(my $probe_in, my $probe_out, $probe_error, $^X,
+        "$Bin/../run_sas_codes_or_files_in_ODA.pl", '--check-saspy-connection-only',
+        '--saspy-cfgfile', $config);
+    close $probe_in;
+    my $captured = (do { local $/; <$probe_out> } // '') . (do { local $/; <$probe_error> } // '');
+    waitpid($probe, 0);
+    like($captured, qr{Using SASPy config path '[A-Z]:/[^']+/SASPy test config\.py' \(converted from }i,
+        'CLI reports the resolved Windows config path');
+    like($captured, qr/pid=2494/, 'Python opened the converted config path and reached the SASPy connection probe');
+}
 for my $case (
     ['SAS submission','--code','proc print data=sashelp.class(obs=1); run;'],
     ['file listing','--dir4listing','~'],

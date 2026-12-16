@@ -445,6 +445,12 @@ if (defined $macro_dir) {
 
 $ENV{SASPY_CFGNAME} = $saspy_cfgname if defined($saspy_cfgname) && length($saspy_cfgname);
 $ENV{SASPY_CFGFILE} = $saspy_cfgfile if defined($saspy_cfgfile) && length($saspy_cfgfile);
+if ($^O eq 'cygwin' && length($ENV{SASPY_CFGFILE} // '')) {
+    my $original = $ENV{SASPY_CFGFILE};
+    $ENV{SASPY_CFGFILE} = SAS_ODA_Runner::_normalize_local_path_for_python($original, $python_bin);
+    warn "Using SASPy config path '$ENV{SASPY_CFGFILE}' (converted from '$original').\n"
+      if $ENV{SASPY_CFGFILE} ne $original;
+}
 if (defined $oda_macro_loading) {
     my $profile = $ENV{SASPY_CFGNAME} || $ENV{SASPY_CONFIG_NAME} || 'oda';
     die "--oda-macro-loading requires the oda SASPy profile\n" unless lc($profile) eq 'oda';
