@@ -5,8 +5,9 @@ submits the assembled program through the MCP4SAS server. It covers **41
 cases** from the supplied file. The cases load and count the 14 inline
 datasets, exercise all 25 macro definitions including the Version 5 and
 Version 6 variants, and run the two explicit GPLOT examples in the
-documentation. Figure checks require drawing elements in the SVG embedded
-in the SAS HTML output.
+documentation. Figure cases require an embedded image. Selected cases also
+check the rendered labels or tick marks. The `TWOWAY` cases check the
+underlying fitted values and Tukey test as well as the FIT plot.
 
 ## Run the tests
 
@@ -33,9 +34,9 @@ case outcomes, row counts, plot counts, and the path to the HTML report.
 
 ## Inputs and SAS 9.4 compatibility
 
-- The original data cards supply the 14 book datasets. The two-way
-  contingency and response matrices in [fixtures.sas](fixtures.sas) are
-  deterministic synthetic inputs for the correspondence and two-way macros.
+- The original data cards supply the 14 book datasets. The reaction times
+  for `TWOWAY` come from Table 7.2. The `CORRESP` cases still exercise the
+  macros with a deterministic synthetic contingency table.
 - The generated program closes an unterminated comment before the salary
   example, gives the duplicated macro names distinct aliases, and bypasses
   the CMS-only shell commands for the format helper.
@@ -46,3 +47,24 @@ case outcomes, row counts, plot counts, and the path to the HTML report.
   numeric year because IML requires character row names.
 - The original printer plots run with a bounded line width and page size.
   The Version 5 and Version 6 listings run on the configured SAS 9.4 targets.
+
+## Published examples used by the figure tests
+
+| Cases | Book reference and inputs |
+| --- | --- |
+| `boxaxis`, `boxanno` | Output 4.17 uses weight, price, and mileage from AUTO. Output 4.18 uses income and infant mortality from NATIONS. |
+| `lowess_v5`, `lowess_v6` | Output 4.15 smooths mileage against weight. Output 5.3 smooths the Broadbalk wheat yield difference against year. |
+| `contour` | Output 4.20 uses iris petal width and sepal width with 75% ellipses. |
+| `nqplot`, `partial_v5`, `partial_v6` | Outputs 5.14 and 5.28 use the Duncan prestige regression with education and income. |
+| `boxplot` | Output 6.8 uses notched infant mortality boxplots by region. |
+| `scatmat`, `stars`, `biplot_example` | Output 8.5 uses the four iris variables. Outputs 8.6 and 8.7 use the 15 lightest and 15 heaviest complete AUTO records. Output 8.13 uses standardized state crime rates. |
+| `outlier` | Output 9.4 uses the mammals’ teeth dataset. The harness renders the macro’s chi-square Q-Q plot and checks for the three outlier labels. |
+| `twoway_v5`, `twoway_v6` | Outputs 7.24 and 7.27 use the three-by-three reaction-time table. The SAS 9.4 FIT axis and grid share a data window with ticks at 0, 2, …, 12 seconds. Both variants must reproduce all nine fitted values from Output 7.25, eight displayed residuals, and Tukey `F = 64.79347`. |
+
+The test also uses the published Duncan dotplot example with education as
+the ordering variable. The density, symmetry, and plotting-helper cases
+use companion data and test inputs to exercise the documented graphics.
+These checks verify the plotted data and selected visible features on
+SAS 9.4. Device fonts and layout can differ from the printed pages.
+When the Windows IML driver draws text as outlines, the test checks the
+axis coordinates sent to SAS and confirms that the FIT SVG was emitted.

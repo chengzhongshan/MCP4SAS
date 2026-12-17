@@ -1,30 +1,46 @@
 /* CASE biplot */
-%biplot(data=duncan,var=income educ prestige,id=job);
+%biplot(data=crime,var=murder rape robbery assault burglary larceny auto,
+    id=st,factype=SYM,std=STD);
 run;
-%book_rows(biplot,48);
-%book_rows(bianno,54);
+%book_rows(biplot,57);
+%book_rows(bianno,71);
 
 /* CASE boxaxis */
-%boxaxis(data=iris,var=sepallen,baxis=x,oaxis=y,paxis=z,out=boxaxis3d);
-%book_rows(boxaxis3d);
-proc g3d data=iris;
-    scatter sepalwid*sepallen=petallen / anno=boxaxis3d;
+%boxanno(data=auto,xvar=price,yvar=weight,out=auto_planes);
+%boxaxis(data=auto,var=mpg,baxis=z,oaxis=y,paxis=x,pos=99,out=auto_z);
+data auto_boxanno;
+    set auto_planes auto_z;
+run;
+data auto_3d;
+    set auto;
+    length marker $8 marker_color $8;
+    if origin='A' then do; marker='SQUARE'; marker_color='GREEN'; end;
+    else if origin='E' then do; marker='BALL'; marker_color='RED'; end;
+    else if origin='J' then do; marker='FLAG'; marker_color='BLUE'; end;
+run;
+%book_rows(auto_3d,74);
+title 'Weight, Price and Gas Mileage';
+proc g3d data=auto_3d;
+    scatter weight*price=mpg / annotate=auto_boxanno caxis=black
+        shape=marker color=marker_color size=.6;
 run;
 quit;
 
 /* CASE boxanno */
-%boxanno(data=iris,xvar=sepallen,yvar=sepalwid);
+%boxanno(data=nations,xvar=income,yvar=imr);
 run;
-%book_rows(boxanno,32);
-proc gplot data=iris;
-    plot sepalwid*sepallen / anno=boxanno;
+%book_rows(boxanno);
+title 'Infant mortality rate and income';
+proc gplot data=nations;
+    plot imr*income / annotate=boxanno frame;
     symbol1 v=dot i=none;
 run;
 quit;
 
 /* CASE boxplot */
-%boxplot(data=iris,class=species,var=petallen,notch=1,connect=1);
-%book_rows(boxstat,3);
+%boxplot(data=nations,class=region,var=imr,id=nation,notch=1,width=.4,
+    f=.4,fn=sqrt(n),classfmt=region.,varlab=Infant Mortality Rate,classlab=Region);
+%book_rows(boxstat,4);
 
 /* CASE nvar */
 %if %nvar(sepallen sepalwid petallen petalwid) ne 4 %then %do;
@@ -32,7 +48,8 @@ quit;
 %end;
 
 /* CASE contour */
-%contour(data=iris,x=sepallen,y=sepalwid,group=spec_no,pvalue=.5 .9,all=yes);
+title 'Iris data with 75% data ellipsoids';
+%contour(data=iris,x=petalwid,y=sepalwid,group=species,pvalue=.75,all=yes);
 %book_rows(contour);
 
 /* CASE gensym_contour */
@@ -62,10 +79,8 @@ run;
 %book_rows(densplot);
 
 /* CASE dotplot */
-data dotcities;
-    set citytemp(obs=12);
-run;
-%dotplot(data=dotcities,xvar=january,yvar=city,ysortby=january);
+goptions vpos=60;
+%dotplot(data=duncan,yvar=job,xvar=prestige,ysortby=educ,connect=NONE);
 
 /* CASE makefmt */
 %let val1=First;
@@ -77,35 +92,65 @@ data _null_;
 run;
 
 /* CASE lowess_v5 */
-data book_lowess;
-    set wheat;
-    year_label=put(year,4.);
-run;
-%book_lowess_v5(data=book_lowess,x=rain,y=yieldiff,id=year_label,out=smooth5,plot=yes);
-%book_rows(smooth5,30);
+%book_lowess_v5(data=auto,x=weight,y=mpg,id=model,out=smooth5,plot=yes);
+%book_rows(smooth5,74);
 
 /* CASE lowess_v6 */
-%book_lowess_v6(data=book_lowess,x=rain,y=yieldiff,id=year_label,out=smooth6,plot=yes);
+%book_lowess_v6(data=wheat,x=year,y=yieldiff,out=smooth6,plot=yes);
 %book_rows(smooth6,30);
 
 /* CASE nqplot */
-%nqplot(data=wheat,var=yieldiff);
-%book_rows(nqplot,30);
+proc reg data=duncan noprint;
+    model prestige=educ income;
+    output out=diagnose rstudent=rstudent;
+quit;
+%nqplot(data=diagnose,var=rstudent,mu=MEAN,sigma=STD);
+%book_rows(nqplot,45);
 
 /* CASE outlier */
-%outlier(data=crime,var=murder rape robbery assault,id=state);
-%book_rows(chiplot,50);
+%outlier(data=teeth,var=v1-v8,id=mammal,out=chiplot);
+run;
+%book_rows(chiplot,32);
+data teeth_labels;
+    length function $8 text $16;
+    set chiplot;
+    if 0<=prob and prob<.05;
+    xsys='2';
+    ysys='2';
+    y=dsq;
+    n+1;
+    if mod(n,2)=0 then do; x=.98*expected; position='4'; end;
+    else do; x=1.02*expected; position='6'; end;
+    function='LABEL';
+    text=mammal;
+    size=1.1;
+run;
+%book_rows(teeth_labels,3);
+title 'Outlier plot for mammals'' teeth data';
+axis1 label=(a=90 r=0 'Squared Distance');
+axis2 order=(0 to 20 by 5) label=('Chi-square quantile');
+proc gplot data=chiplot;
+    plot dsq*expected=1 expected*expected=2 / overlay annotate=teeth_labels
+        vaxis=axis1 haxis=axis2 vminor=1 hminor=4;
+    symbol1 v=dot i=none;
+    symbol2 v=none i=join c=red;
+run;
+quit;
 
 /* CASE partial_v5 */
-%book_partial_v5(data=duncan,yvar=prestige,xvar=income educ,id=job,out=part5);
+data duncan_partial;
+    set duncan;
+    case_label=strip(put(case,2.));
+run;
+%book_partial_v5(data=duncan_partial,yvar=prestige,xvar=educ income,id=case_label,label=ALL,out=part5);
 %book_rows(part5,45);
 
 /* CASE partial_v6 */
-%book_partial_v6(data=duncan,yvar=prestige,xvar=income educ,id=job,out=part6);
+%book_partial_v6(data=duncan_partial,yvar=prestige,xvar=educ income,id=case_label,label=ALL,out=part6);
 %book_rows(part6,45);
 
 /* CASE scatmat */
-%scatmat(data=iris,var=sepallen sepalwid petallen,group=spec_no);
+%scatmat(data=iris,var=sepallen sepalwid petallen petalwid,group=spec_no);
 
 /* CASE tdef */
 proc greplay nofs tc=booktpl;
@@ -120,14 +165,34 @@ run;
 quit;
 
 /* CASE stars */
-%stars(data=iris(obs=12),var=sepallen sepalwid petallen petalwid,id=species,across=4,down=3);
+proc sort data=auto(where=(nmiss(rep77,rep78)=0)) out=auto_ranked;
+    by weight;
+run;
+data autot;
+    set auto_ranked nobs=usable;
+    if _n_<=15 or _n_>usable-15;
+    price=-price;
+    turn=-turn;
+    gratio=-gratio;
+run;
+%book_rows(autot,30);
+%stars(data=autot,var=gratio turn rep77 rep78 price mpg hroom rseat trunk weight length displa,
+    id=model,minray=.1);
 
 /* CASE symplot */
 %symplot(data=wheat,var=yieldiff,plot=UPLO MIDSPR MIDZSQ POWER,trim=10 PCT);
 %book_rows(symplot,12);
 
 /* CASE twoway_v5 */
-%book_twoway_v5(data=book_response,var=a b c d,id=category,plot=FIT DIAGNOSE,name=BOOKTW5,gout=booktw5);
+%book_twoway_v5(data=rt,var=SENT1 SENT2 SENT3,id=SUBJECT,response=Reaction Time,
+    plot=FIT DIAGNOSE,name=BOOKTW5,gout=booktw5);
+run;
+quit;
+%check_twoway;
 
 /* CASE twoway_v6 */
-%book_twoway_v6(data=book_response,var=a b c d,id=category,plot=FIT DIAGNOSE,name=BOOKTW6,gout=booktw6);
+%book_twoway_v6(data=rt,var=SENT1 SENT2 SENT3,id=SUBJECT,response=Reaction Time,
+    plot=FIT DIAGNOSE,name=BOOKTW6,gout=booktw6);
+run;
+quit;
+%check_twoway;

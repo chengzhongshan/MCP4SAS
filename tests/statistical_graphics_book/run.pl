@@ -5,10 +5,12 @@ use Cwd qw(abs_path);
 use Digest::SHA qw(sha256_hex);
 use File::Spec;
 use FindBin qw($Bin);
+use lib "$Bin/..";
 use Getopt::Long qw(GetOptions);
 use IO::Socket::INET;
 use JSON::PP;
 use Mojo::UserAgent;
+use SAS_Book_Graphics qw(read_figures has_figure_text);
 use Time::HiRes qw(time sleep);
 
 my ($book, $out, $profile, $config, $prepare_only) = ('', '', '', '', 0);
@@ -93,6 +95,10 @@ for my $pair (['biplot_example', 'biplot'], ['density_example', 'densplot']) {
     ($calls{$id}) = $documentation =~ /(^[ \t]+proc gplot data=\Q$member\E;\n.*?^[ \t]+symbol\w*[^;]*;)/msi;
     die "Cannot locate $id in the supplied file\n" unless $calls{$id};
 }
+# Output 8.13 uses equal physical axis lengths and fixed ranges for the crime biplot.
+$calls{biplot_example} = "title 'Biplot of Crime Rates by State';\n" . $calls{biplot_example};
+$calls{biplot_example} =~ s/length=5 in/length=4.5 in order=(-1.5 to 2 by .5)/i;
+$calls{biplot_example} =~ s/length=5 in/length=4.5 in order=(-2 to 1.5 by .5)/i;
 
 my @cases;
 my $program = "options notes noerrorabend nosyntaxcheck linesize=96 pagesize=54;\n"
@@ -101,13 +107,55 @@ my %row_counts = (auto=>74, baseball=>322, citytemp=>64, crime=>50, diabetes=>14
     draftusa=>366, duncan=>45, fuel=>48, iris=>150, nations=>105, salary=>46,
     schools=>51, teeth=>32, wheat=>30);
 my %plot_cases = map { $_ => 1 } qw(boxaxis boxanno boxplot contour gensym_contour dotplot
-    lowess_v5 lowess_v6 nqplot partial_v5 partial_v6 scatmat gensym_scatmat stars symplot
+    lowess_v5 lowess_v6 nqplot outlier partial_v5 partial_v6 scatmat gensym_scatmat stars symplot
     twoway_v5 twoway_v6 biplot_example density_example);
+my %figure_references = (
+    boxaxis => 'Output 4.17', boxanno => 'Output 4.18', boxplot => 'Output 6.8',
+    contour => 'Output 4.20', lowess_v5 => 'Output 4.15', lowess_v6 => 'Output 5.3',
+    nqplot => 'Output 5.14', outlier => 'Output 9.4',
+    partial_v5 => 'Output 5.28', partial_v6 => 'Output 5.28', scatmat => 'Output 8.5',
+    stars => 'Outputs 8.6 and 8.7', biplot_example => 'Output 8.13',
+    twoway_v5 => 'Outputs 7.24 and 7.27', twoway_v6 => 'Outputs 7.24 and 7.27',
+);
+my %figure_text = (
+    boxaxis => ['Weight, Price and Gas Mileage'],
+    boxanno => ['Infant mortality rate and income'],
+    boxplot => ['Infant Mortality Rate'],
+    contour => ['Iris data with 75% data ellipsoids'],
+    outlier => ['mammals', 'Chi-square quantile', 'mole', 'raccoon', 'elephant seal'],
+    scatmat => [qw(SEPALLEN SEPALWID PETALLEN PETALWID)],
+    biplot_example => ['Dimension 1', 'Dimension 2'],
+    density_example => ['Density'],
+    twoway_v5 => [qw(SUBJ1 SUBJ2 SUBJ3 SENT1 SENT2 SENT3)],
+    twoway_v6 => [qw(SUBJ1 SUBJ2 SUBJ3 SENT1 SENT2 SENT3)],
+);
+my %figure_ticks = (
+    dotplot => [qw(0 100)],
+    lowess_v5 => [qw(1000 5000)],
+    lowess_v6 => [qw(1850 1890)],
+    nqplot => [qw(-4 4)],
+);
+my $twoway_axes = <<'SAS';
+    /* Output 7.24 uses the same world coordinates for the axis and grid.
+       SAS 9.4 draws six intervals and seven ticks with these arguments. */
+    axisTicks=do(0,12,2);
+    majorTicks=axisTicks`;
+    create book_reaction_ticks from majorTicks[colname={'tick'}];
+    append from majorTicks;
+    close book_reaction_ticks;
+    call gport({12 12, 88 90});
+    lastTick=axisTicks[ncol(axisTicks)];
+    call gwindow(0 || axisTicks[1] || 12 || lastTick);
+    call gyaxis((0 || axisTicks[1]), lastTick-axisTicks[1], ncol(axisTicks)-1,
+        0, 0, '5.0', 1.7, , 'BLACK', 'N');
+    call gscript(-1.05, 4.3, "&Response",90,,2.1,'DUPLEX');
+SAS
 
 sub add_case {
     my ($case, $kind, $original_source, $code) = @_;
     push @cases, { id => $case, kind => $kind, expects_plot => $plot_cases{$case} ? JSON::PP::true : JSON::PP::false,
         source_sha256 => sha256_hex($original_source) };
+    $cases[-1]{figure_reference} = $figure_references{$case} if $figure_references{$case};
     $program .= qq(\n%put MCP4SAS_GRAPHICS_BEGIN=$case;\n%let syscc=0;\noptions notes;\n);
     $program .= qq(ods text="MCP4SAS_GRAPHICS_CASE=$case";\n)
         . "title; footnote; goptions reset=all device=svg;\n" unless $kind eq 'dataset';
@@ -142,6 +190,10 @@ for my $entry (@definitions) {
         die "Cannot locate the Version 6 axis module\n" unless defined $axes;
         $axes =~ s/^start axes[^\n]+/start axes (xa, ya, origin, len, labels);/i;
         $code =~ s/^start axes\b.*?^finish;/$axes/msi or die "Cannot update the Version 5 axis module\n";
+    }
+    if ($id =~ /^twoway_v[56]$/) {
+        $code =~ s{^[ \t]*call gport\(\{10 10, 90 90\}\);.*?call gwindow\(window\);}{$twoway_axes}ms
+            or die "Cannot update the FIT axis block for $id\n";
     }
     $program .= "$code\n";
 }
@@ -245,17 +297,7 @@ if ($results_dir && opendir(my $dir, $results_dir)) {
     @html_files = map { "$results_dir/$_" } sort grep { /^sas_res_\w+\.html$/ } readdir $dir;
     closedir $dir;
 }
-for my $file (@html_files) {
-    my $current;
-    my $html = read_file($file);
-    while ($html =~ /MCP4SAS_GRAPHICS_CASE=(\w+)|(<svg\b[^>]*>.*?<\/svg>)/gsi) {
-        if (defined $1) {
-            $current = $case_by_id{$1};
-        } elsif ($current && $2 =~ /<(?:path|polyline|polygon|line|circle|rect|text)\b/i) {
-            ++$current->{svg_figures};
-        }
-    }
-}
+my $figures = read_figures(join('', map { read_file($_) } @html_files), 'MCP4SAS_GRAPHICS_CASE');
 my @outside;
 my $active;
 for my $line (split /\r?\n/,$runtime // '') {
@@ -266,6 +308,8 @@ for my $line (split /\r?\n/,$runtime // '') {
         undef $active;
     } elsif ($line =~ /^MCP4SAS_GRAPHICS_ROWS=(\w+)\s+(\d+)\s*$/ && $active) {
         $active->{rows}{$1} = 0 + $2;
+    } elsif ($line =~ /^MCP4SAS_REACTION_TICK=\s*(\d+)\s*$/ && $active) {
+        push @{$active->{response_axis_sas_ticks}}, 0 + $1;
     } elsif ($line =~ /^(?:ERROR\b|WARNING: Apparent (?:invocation|symbolic reference)|NOTE: (?:Invalid data|Variable .+ is uninitialized))/i) {
         if ($active) {push @{$active->{errors}}, $line}
         else {push @outside, $line}
@@ -274,8 +318,31 @@ for my $line (split /\r?\n/,$runtime // '') {
     }
 }
 for my $case (@cases) {
-    if ($case->{expects_plot} && !$case->{svg_figures}) {
-        push @{$case->{errors}}, 'SAS HTML has no SVG figure for this case';
+    if ($case->{expects_plot}) {
+        my $charts = $figures->{$case->{id}} // [];
+        $case->{svg_figures} = scalar grep { $_->{type} eq 'svg' } @$charts;
+        push @{$case->{errors}}, 'SAS HTML has no embedded figure for this case' unless @$charts;
+        my $twoway = $case->{id} =~ /^twoway_v[56]$/;
+        my $outlined_fit = $twoway && $profile eq 'winlocal' && @$charts
+            && ($charts->[0]{description} // '') eq 'Two-way plot for dataset rt'
+            && !@{$charts->[0]{labels}};
+        for my $label (@{$figure_text{$case->{id}} // []}) {
+            push @{$case->{errors}}, "Figure text is missing: $label"
+                unless $outlined_fit || has_figure_text($charts, $label);
+        }
+        my %plotted = map { $_ => 1 } map { @{$_->{labels}} } @$charts;
+        for my $tick (@{$figure_ticks{$case->{id}} // []}) {
+            push @{$case->{errors}}, "Figure axis tick is missing: $tick" unless $plotted{$tick};
+        }
+        if ($twoway && @$charts) {
+            my @ticks = grep { /^-?\d+(?:\.\d+)?$/ } @{$charts->[0]{labels}};
+            $case->{response_axis_ticks} = \@ticks;
+            $case->{response_axis_verification} = $outlined_fit ? 'SAS coordinates and outlined SVG' : 'SVG text';
+            push @{$case->{errors}}, 'SAS FIT response coordinates differ from Output 7.24'
+                unless join(' ', @{$case->{response_axis_sas_ticks} // []}) eq '0 2 4 6 8 10 12';
+            push @{$case->{errors}}, 'FIT response ticks differ from Output 7.24'
+                unless $outlined_fit || join(' ', @ticks) eq '0 2 4 6 8 10 12';
+        }
     }
     $case->{status} = ($case->{completions} // 0) != 1 ? 'unverified'
         : @{$case->{errors} // []} ? 'failed' : 'passed';
