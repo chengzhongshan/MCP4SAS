@@ -4,16 +4,21 @@
 a saved `.sas` program, check the log, and show you the results. You can
 also run the same program yourself with Perl or Python.
 
-Try this with a sample table that comes with SAS.
+**For the quickest start, use the VS Code extension.** It downloads MCP4SAS
+from GitHub, runs the installer, and starts the server for you.
+You'll need a SAS OnDemand for Academics (SAS ODA) account or a licensed
+copy of SAS on Windows or Linux.
 
-> Use MCP4SAS to show the average height and weight by age in SASHELP.CLASS.
-> Include the number of students in each group.
+1. [Download the VS Code extension](https://github.com/chengzhongshan/MCP4SAS/releases/download/vscode-v0.1.5/mcp4sas-0.1.5.vsix). In VS Code, open **Extensions → … → Install from VSIX…** and select the file.
+2. Open an empty local folder. From **View → Command Palette**, run **MCP4SAS: Quick Setup** and choose **Install MCP4SAS for this computer**.
+3. Choose your SAS connection and select Copilot, Codex, or both. For a new SAS ODA setup, [add the encryption files and sign in](#connect-in-vs-code).
+4. Run **MCP4SAS: Test Selected SAS** from the Command Palette. It checks `SASHELP.CLASS`, a sample table that comes with SAS. Look for **19 ages, 0 missing, minimum 11, maximum 16**.
 
-MCP4SAS connects your assistant to SAS through the Model Context Protocol (MCP).
-Choose SAS OnDemand for Academics (SAS ODA) or a licensed copy of SAS on
-Windows or Linux.
+**Prefer a terminal?** [Install manually](#manual-installation) with the scripts
+for Ubuntu, macOS, Windows with Cygwin, or Conda. You can also use
+[Python in PowerShell](#windows-powershell-with-python) without Cygwin.
 
-[Set up VS Code](#easiest-setup-vs-code-extension-for-copilot-and-codex) · [Install from a terminal](#manual-installation) · [Run your first program](#quick-start) · [Explore examples](#scientific-proof-of-concept-and-runnable-examples) · [Get help](#troubleshooting)
+[VS Code walkthrough](#easiest-setup-vs-code-extension-for-copilot-and-codex) · [Run your first program](#first-sas-result) · [Choose a terminal](#quick-start) · [Explore examples](#scientific-proof-of-concept-and-runnable-examples) · [Get help](#troubleshooting)
 
 ## ▶ Watch the installation video
 
@@ -34,21 +39,41 @@ The video also covers macOS and Ubuntu, with commands for both Perl and Python.
 
 [How MCP4SAS runs your code](docs/architecture/README.md) · [Open the full-size diagram](docs/architecture/mcp4sas-workflow.svg)
 
-**Already set up?** Try one of these commands from the MCP4SAS folder.
-Both print the first five rows of the sample table `SASHELP.CLASS`.
+<a id="first-sas-result"></a>
+
+**Run your first SAS program.** After setup, refresh your assistant and
+paste this request into **Copilot or Codex chat**.
+
+> Use MCP4SAS to run PROC MEANS on Age in SASHELP.CLASS. Show me the count,
+> missing values, minimum, maximum, and the path to the SAS log.
+
+**From a terminal**, run the same analysis in the folder containing
+`server.pl`. In VS Code, choose **MCP4SAS: Open MCP4SAS Runtime Terminal**.
+After a manual installation, use [Cygwin, macOS Terminal, or Linux Bash](#quick-start)
+with your SAS connection selected. This command runs without an MCP server.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc print data=sashelp.class(obs=5); run;'
+perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 <details>
 <summary>Python alternative</summary>
 
+For [Windows PowerShell](#windows-powershell-with-python), use the command with
+`$sasPython`. In Bash with your Python environment active, run this command.
+
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class(obs=5); run;'
+python run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 </details>
+
+Open the HTML report at the path printed in the terminal. Look for these
+values in the **Age** table.
+
+| N | N Miss | Minimum | Maximum |
+| ---: | ---: | ---: | ---: |
+| 19 | 0 | 11 | 16 |
 
 ## Scientific proof of concept and runnable examples
 
@@ -67,8 +92,10 @@ genome-wide association study (GWAS) results line up with nearby genes.
 
 [Gene expression heatmap](docs/poc/figures/appendix-1.png) · [Synthetic mutation oncoprint](docs/poc/figures/appendix-3.png) · [Regional GWAS plot](docs/poc/figures/appendix-5.png) · [Editable SVG](docs/poc/previews/homepage-figures.svg)
 
-**Start small.** The `hello` example prints five rows and saves the full
-sample table as `hello.csv`. Try it after connecting to SAS.
+**Try a complete example.** In the same terminal, from the folder containing
+`server.pl`, run `hello`. Use a connection that can keep a session open,
+such as SAS ODA. The example prints five rows, saves all 19 rows to a CSV
+file, and checks the result.
 
 ```bash
 perl examples/poc/run_example.pl --case hello
@@ -81,11 +108,16 @@ perl examples/poc/run_example.pl --case hello
 python examples/poc/run_example.py --case hello
 ```
 
+With [Windows PowerShell](#windows-powershell-with-python) and SAS ODA, run
+`& $sasPython examples/poc/run_example.py --case hello`.
+
 </details>
 
-Replace `hello` with `forest` to draw a forest plot or `clustergram` to draw
-the heatmap above. Each run saves its files in a new folder.
-For smaller programs, [browse the SAS examples](examples/README.md).
+Open `files/hello.csv` in the new `SAS_Output_PoC_*` folder. Replace
+`hello` with `forest` to draw a forest plot or `clustergram` to draw the
+heatmap above. For a single Windows COM run, try the
+[saved summary program](#run-sas-code-from-the-command-line) instead.
+[Browse more SAS examples](examples/README.md).
 
 ## Supported SAS connections
 
@@ -109,53 +141,61 @@ profiles, even though their filenames end in `_in_ODA`.
 
 ## Quick start
 
-1. [Set up VS Code](#easiest-setup-vs-code-extension-for-copilot-and-codex), [install the Perl tools](#manual-installation), or [set up the Python edition](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment).
-2. Open a fresh Bash terminal in the MCP4SAS folder. On Windows, use Cygwin or follow the [native PowerShell instructions](docs/PYTHON_DEMOS.md#native-windows-powershell).
-3. Choose **one** of the connections below. Run the connection check first, then print five rows of `SASHELP.CLASS`. Look for the HTML report and SAS log paths in the terminal.
+| I want to… | Where to type | What to do |
+| --- | --- | --- |
+| Use VS Code | Copilot or Codex chat | Finish [Quick Setup](#easiest-setup-vs-code-extension-for-copilot-and-codex), then send the [sample request](#first-sas-result). |
+| Run a program myself | One terminal in the MCP4SAS folder | Choose your SAS connection below. The command runs your code directly. |
+| Set up an assistant manually | Two terminals or a terminal and a chat app | [Start the server](#run-the-mcp-server) in Terminal 1. Use Terminal 2 or your app for the assistant. |
 
-The examples show Perl first. For Python commands, expand **Python alternative**.
-The Python runner can find the project's SASPy environment automatically.
-For the Python MCP server, use the environment where you installed the
-[server packages](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment).
+**Open the right terminal.** Run the examples from the folder that contains
+`server.pl` and `server.py`. If you just ran a manual installer, stay in that
+folder.
+
+- **VS Code** — Run **MCP4SAS: Open MCP4SAS Runtime Terminal** from the Command Palette. A new terminal uses the SAS connection shown in the status bar. If your scripts and project are in different folders, change to the scripts folder first.
+- **Windows** — Open **Cygwin Terminal** for Perl. For native Python, follow the [PowerShell commands](#windows-powershell-with-python).
+- **macOS or Linux** — Open **Terminal** and run `bash` for the commands below. If you used Conda, activate `mcp4sas` in that shell.
+
+If your connection already works, [run the sample](#first-sas-result).
+For a new Bash installation, choose [SAS ODA](#sas-oda), [local Linux SAS](#local-linux-sas),
+or [local Windows SAS](#local-windows-sas-from-cygwin).
 
 ### SAS ODA
 
-[Set up your first login](#first-sas-oda-login) if you haven't already.
-The connection check runs `PROC SETINIT`. The second command prints five
-rows from a sample table that comes with SAS. You don't need a data file or
-a macro library.
+Complete the [first ODA login](#first-sas-oda-login) once. Then run these
+commands in the same **Cygwin, macOS, or Linux terminal**.
 
 ```bash
 export SASPY_CFGNAME=oda
 export SAS_ODA_AUTOLOAD_MACROS=0
-perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
-perl run_sas_codes_or_files_in_ODA.pl \
-  --code 'proc print data=sashelp.class(obs=5); run;' \
-  --output-prefix SAS_Output_RandID_oda_demo --run-timeout-seconds 120
+perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 <details>
 <summary>Python alternative</summary>
 
+In Bash with the [Python environment](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment)
+active, run the following commands.
+
 ```bash
 export SASPY_CFGNAME=oda
 export SAS_ODA_AUTOLOAD_MACROS=0
-python run_sas_codes_or_files_in_ODA.py --check-saspy-connection-only
-python run_sas_codes_or_files_in_ODA.py \
-  --code 'proc print data=sashelp.class(obs=5); run;' \
-  --output-prefix SAS_Output_RandID_oda_demo --run-timeout-seconds 120
+python run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 </details>
+
+Open the HTML report at the printed path. The [age summary](#first-sas-result)
+should show 19 students, ages 11 to 16. To see individual rows, try
+[the `hello` example](#scientific-proof-of-concept-and-runnable-examples).
 
 If your workplace blocks the connection, ask IT to allow outbound TCP port
 `8591` to the SAS ODA servers in your region. [SAS connection settings](https://support.sas.com/ondemand/saspy.html)
 
 ### Local Linux SAS
 
-Set `SASPY_LOCAL_SAS_PATH` to your installed `sas` or `sas_u8` executable.
-Use a Linux Python environment with SASPy. This example saves a copy of
-the five rows in `local_sas_home`.
+In **Linux Bash**, set `SASPY_LOCAL_SAS_PATH` to your installed `sas` or
+`sas_u8` executable. The [Linux installer](#ubuntu-or-linux) creates the
+Python environment used below.
 
 ```bash
 export PIPELINE_PYTHON_BIN="$PWD/.venv-pipeline/bin/python"
@@ -163,11 +203,7 @@ export SASPY_CFGFILE="$PWD/install/sascfg_linux_local.py"
 export SASPY_CFGNAME=linuxlocal
 export SASPY_LOCAL_SAS_PATH='/path/to/your/SASFoundation/9.4/sas'
 export SAS_ODA_AUTOLOAD_MACROS=0
-perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
-perl run_sas_codes_or_files_in_ODA.pl \
-  --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
-  --dir4local_sas_home "$PWD/local_sas_home" \
-  --output-prefix SAS_Output_RandID_linux_demo --run-timeout-seconds 120
+perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 Set `SASPY_LOCAL_SAS_ENCODING` if your installation uses a different character
@@ -176,9 +212,10 @@ test with licensed Linux SAS.
 
 ### Local Windows SAS from Cygwin
 
-For a single run, use the Windows COM profile below. Change the Python path
-to your Windows installation. If needed, run the commented `pip install`
-command before checking the connection.
+If you chose local SAS in VS Code, [run the sample in a new runtime terminal](#first-sas-result).
+For a manual setup, open **Cygwin Terminal**. You'll need Windows SAS 9.4
+and a Windows Python installation with SASPy and `pywin32`. Change the
+first path if you installed Python outside the Anaconda folder below.
 
 ```bash
 export PIPELINE_PYTHON_BIN="$(cygpath -m "$USERPROFILE/anaconda3/python.exe")"
@@ -187,15 +224,12 @@ export SASPY_CFGNAME=winlocal_com
 export SAS_ODA_AUTOLOAD_MACROS=0
 # If needed, install dependencies into this native Windows Python first:
 # "$PIPELINE_PYTHON_BIN" -m pip install saspy pywin32
-perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
-perl run_sas_codes_or_files_in_ODA.pl \
-  --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
-  --dir4local_sas_home ./local_sas_home \
-  --output-prefix SAS_Output_RandID_windows_demo --run-timeout-seconds 120
+perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
-To keep tables between runs, choose the [Windows Java IOM profile](#configure-saspy-target)
-(`winlocal`). Both Windows profiles can use your own macros.
+This COM connection runs one program at a time. For a persistent session,
+use the [Windows Java IOM profile](#windows-sas-with-java) (`winlocal`).
+Both Windows profiles can use your own macros.
 
 <details>
 <summary>Use a Windows macro library</summary>
@@ -211,13 +245,22 @@ libraries so SAS loads the new definitions.
 
 ### Files, saved data and persistent sessions
 
-**Keep a file after SAS closes.** Both local examples save `class.sas7bdat`
-in `local_sas_home`. The option `--dir4local_sas_home` makes `~` refer to
-that folder in file commands and quoted SAS paths.
+**Keep a file after SAS closes.** With a local Windows or Linux profile
+selected, try the following command in **Cygwin Terminal or Linux Bash**.
+It saves five rows as `class.sas7bdat` in `local_sas_home` and prints them.
+The option `--dir4local_sas_home` makes `~` refer to that folder in file
+commands and quoted SAS paths.
 
-With a local profile selected, put a file named `example.csv` in the project
-folder. These commands list the SAS home folder, copy the file there, and
-bring it back as `example.downloaded.csv`.
+```bash
+perl run_sas_codes_or_files_in_ODA.pl \
+  --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
+  --dir4local_sas_home ./local_sas_home \
+  --run-timeout-seconds 120
+```
+
+To try a file transfer, put `example.csv` in the project folder.
+These commands list the SAS home folder, copy the file there, and bring it
+back as `example.downloaded.csv`.
 
 ```bash
 perl run_sas_codes_or_files_in_ODA.pl --dir4local_sas_home ./local_sas_home \
@@ -273,26 +316,11 @@ python run_sas_codes_or_files_in_ODA.py \
 A step that only creates a table may produce just a log. When you close
 the session, SAS clears `WORK`. [Learn how to save tables permanently](docs/LOCAL_SAS_HOME.md).
 
-**Connect an assistant.** If you're setting up MCP manually, start one server
-in the terminal where you selected your SAS connection.
-
-```bash
-perl server.pl daemon -m production -l http://127.0.0.1:8080
-```
-
-<details>
-<summary>Python alternative</summary>
-
-```bash
-python server.py daemon --host 127.0.0.1 --port 8081
-```
-
-</details>
-
-Use `http://127.0.0.1:8080/mcp` for Perl or `http://127.0.0.1:8081/mcp` for
-Python. [Connect your assistant](#configure-ai-agents). For local file operations,
-you can set `SAS_LOCAL_HOME_DIR` to an absolute path before starting the server.
-In Cygwin, `cygpath -am ./local_sas_home` gives you the Windows path.
+**Connect an assistant.** For a manual connection, keep the terminal
+with your SAS settings open and [start the server there](#run-the-mcp-server).
+To use the same local folder for file operations, set `SAS_LOCAL_HOME_DIR`
+to its absolute path before starting the server. In Cygwin,
+`cygpath -am ./local_sas_home` gives you the Windows path.
 
 ## Included tools
 
@@ -307,19 +335,46 @@ Use `--help` with either runner to see its options. [Python commands and example
 
 ## Easiest setup (VS Code extension for Copilot and Codex)
 
-1. Download [mcp4sas-0.1.5.vsix](https://github.com/chengzhongshan/MCP4SAS/releases/download/vscode-v0.1.5/mcp4sas-0.1.5.vsix). In VS Code, choose **Extensions → … → Install from VSIX…** and select the file.
-2. Open your SAS project folder. In the Command Palette, run **MCP4SAS: Quick Setup**.
-3. Choose an existing installation or let the extension install MCP4SAS. Select **GitHub Copilot**, **OpenAI Codex**, or both.
-4. Run **MCP4SAS: Check Connection** to confirm your assistant can reach the server.
-5. If you're new to SAS ODA, [sign in](#first-sas-oda-login). Run **MCP4SAS: Test Selected SAS** to submit a short program to your chosen SAS connection.
+Use VS Code 1.102 or later on Windows, macOS, or Ubuntu/Debian. Quick Setup
+downloads the scripts and configures the Model Context Protocol (MCP)
+connection for your assistant. You can skip the Git commands and manual
+server configuration.
 
-The extension starts the server for you. On Windows, it can also help you
-install Cygwin and Java.
+**1. Install the extension.** [Download mcp4sas-0.1.5.vsix](https://github.com/chengzhongshan/MCP4SAS/releases/download/vscode-v0.1.5/mcp4sas-0.1.5.vsix).
+In VS Code, open **Extensions**, click **…**, choose **Install from VSIX…**,
+and select the downloaded file.
 
-**Try this in your assistant**
+**2. Pick a folder.** Use **File → Open Folder** to open a local folder
+where you can save files. For a new installation, start with an empty folder
+called `MCP4SAS`. Quick Setup puts the scripts directly in that folder.
 
-> Use MCP4SAS to print the first five rows of SASHELP.CLASS. Show me the table
-> and the path to the SAS log.
+**3. Run Quick Setup.** Open the Command Palette with **Ctrl+Shift+P**
+(**Cmd+Shift+P** on macOS). Run **MCP4SAS: Quick Setup** and choose one
+option.
+
+- **Install MCP4SAS for this computer** downloads the scripts and runs the right installer. On Windows, accept **Install Cygwin for me** if prompted and follow the Java prompts. Keep the installer terminal open.
+- **Use my existing MCP4SAS installation** lets you select the folder containing `server.pl`, your Perl executable, and the project you want to work in.
+
+<a id="connect-in-vs-code"></a>
+
+**4. Connect to SAS.** If setup finds SAS on your computer, it offers
+a choice. Otherwise, it selects SAS ODA. Select **GitHub Copilot**,
+**OpenAI Codex**, or both when asked.
+
+- **SAS OnDemand for Academics**
+  1. If the encryption files are already installed, skip to step 3. Otherwise, [download them from SAS](https://support.sas.com/downloads/package.htm?pid=2494) with your SAS Profile.
+  2. In the Command Palette, run **MCP4SAS: Configure SAS Encryption JARs** and select the ZIP or extracted folder.
+  3. Run **MCP4SAS: Configure SAS ODA Login** and enter your credentials in the private terminal.
+- **SAS installed on this computer** — Choose your licensed Windows or Linux installation. You can skip the ODA login.
+
+**5. Check the result.** Run **MCP4SAS: Test Selected SAS**. It runs SAS
+even before you open a chat. Look for **SAS execution verified** and the
+age range **11 to 16**. Open **View → Output** and select **MCP4SAS** for
+the path to the report and log.
+
+Refresh your assistant, allow MCP4SAS when prompted, and run
+**MCP4SAS: Check Connection** to see which tools are available.
+Then paste the [sample request](#first-sas-result) into Copilot or Codex chat.
 
 <details>
 <summary>Install the extension from an existing MCP4SAS folder</summary>
@@ -349,14 +404,31 @@ use an existing library on ODA.
 
 ## Manual installation
 
-Choose your system below. Allow extra time for a first installation on
-Windows or an Intel Mac. When the installer finishes checking your setup,
-[connect to SAS](#quick-start) to run your first program.
+Choose one method. Each works without VS Code or an AI assistant.
+
+| System | Terminal | Installation guide |
+| --- | --- | --- |
+| Ubuntu or Debian | Terminal | [Linux installer](#ubuntu-or-linux) |
+| An Intel or Apple silicon Mac | Terminal | [macOS installer](#macos) |
+| Windows with Perl | Cygwin Terminal | [Cygwin installer](#windows-with-cygwin) |
+| Windows with Python | PowerShell | [Native Python setup](#windows-powershell-with-python) |
+| Conda on Linux, macOS, or WSL | Bash with Conda available | [Conda installer](#conda) |
+| Python on Linux or macOS | Terminal | [Python environment setup](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment) |
+
+Start in a folder where you can save files. The first command uses Git to
+download MCP4SAS. If you have a copy already, start in the folder containing
+`server.pl` and skip the download and folder change.
+Allow extra time for Windows and Intel Macs on the first installation.
+
+When a Bash installer prints `MCP4SAS installation completed`, follow the
+link below your commands to connect to SAS and run the sample.
 
 ### Ubuntu or Linux
 
-Use these commands on Ubuntu or another Debian-based system. For other Linux
-distributions, see [Conda](#conda).
+Open **Terminal** on Ubuntu or Debian. If Git is missing, run
+`sudo apt-get update` and then `sudo apt-get install git`. The installer may
+ask for your password to install system packages. For other distributions,
+try [Conda](#conda).
 
 ```bash
 git clone https://github.com/chengzhongshan/MCP4SAS.git
@@ -364,15 +436,25 @@ cd MCP4SAS
 bash install/install_ubuntu.sh
 ```
 
-If you already have the required system packages, skip the `apt` step.
+Next, stay in this terminal for your [first ODA login](#first-sas-oda-login)
+or [run the sample with local Linux SAS](#local-linux-sas).
+
+<details>
+<summary>Already have all the system packages?</summary>
+
+Use this command in place of `bash install/install_ubuntu.sh` to skip the
+`apt` step.
 
 ```bash
 MCP4SAS_SKIP_APT=1 bash install/install_ubuntu.sh
 ```
 
+</details>
+
 ### macOS
 
-Install the Xcode Command Line Tools if prompted.
+Open **Terminal**. If Git asks for the Xcode Command Line Tools, finish
+installing them and retry the command.
 
 ```bash
 git clone https://github.com/chengzhongshan/MCP4SAS.git
@@ -384,15 +466,24 @@ The installer uses Python 3.10 or later. On Apple silicon and Intel Macs, it
 can install Python from python.org if needed. It also looks for Java and can
 install Eclipse Temurin 17 through Homebrew.
 
+Next, [sign in to SAS ODA](#first-sas-oda-login) from the same terminal.
+
 ### Windows with Cygwin
 
-Open a Cygwin terminal and run these commands.
+Open **Cygwin Terminal** for these Bash commands. Install Git through
+Cygwin Setup if it's missing. For SAS ODA, you'll also need Java. The
+[VS Code extension](#easiest-setup-vs-code-extension-for-copilot-and-codex)
+can set up both Cygwin and Java. For PowerShell, choose the
+[Python edition](#windows-powershell-with-python).
 
 ```bash
 git clone https://github.com/chengzhongshan/MCP4SAS.git
 cd MCP4SAS
 bash install/install_cygwin.sh
 ```
+
+Next, stay in Cygwin for your [first ODA login](#first-sas-oda-login)
+or [run the sample with local Windows SAS](#local-windows-sas-from-cygwin).
 
 If the installer lists missing packages, use **MCP4SAS: Quick Setup** in
 VS Code. To add them manually, close Cygwin programs and run Cygwin Setup
@@ -420,23 +511,36 @@ MCP4SAS_SKIP_CYGWIN_SETUP=1 bash install/install_cygwin.sh
 
 ### Conda
 
-Use this option on Linux, macOS, or WSL if you manage software with Conda.
+Use a **Bash terminal with Conda available** on Linux, macOS, or WSL.
+The installer creates an environment named `mcp4sas`. Activate it in each
+new terminal where you want to use this installation.
 
 ```bash
 git clone https://github.com/chengzhongshan/MCP4SAS.git
 cd MCP4SAS
 bash install/install_conda.sh
+conda activate mcp4sas
 ```
 
-The installer creates an environment named `mcp4sas`. To choose another name,
-change `my_sas_env` below.
+Next, [sign in to SAS ODA](#first-sas-oda-login) or choose
+[local Linux SAS](#local-linux-sas) if SAS is installed in that Linux environment.
+
+<details>
+<summary>Choose a different environment name</summary>
+
+Use these commands instead of the last two above.
 
 ```bash
 MCP4SAS_CONDA_ENV=my_sas_env bash install/install_conda.sh
+conda activate my_sas_env
 ```
 
-**Check your installation.** After using any of the installers above, run
-this command from the MCP4SAS folder.
+</details>
+
+<details>
+<summary>Check a Bash installation again</summary>
+
+From the MCP4SAS folder in the same terminal, run the check by itself.
 
 ```bash
 bash install/check_mcp4sas_install.sh
@@ -445,6 +549,59 @@ bash install/check_mcp4sas_install.sh
 [GitHub installation checks](https://github.com/chengzhongshan/MCP4SAS/actions/workflows/installation.yml)
 cover Ubuntu, Apple silicon and Intel Macs, Windows with Cygwin, and Conda.
 They check the setup without signing in to SAS.
+
+</details>
+
+### Windows PowerShell with Python
+
+Open a new **PowerShell** window with Git and Python 3.10 or later
+installed. This route works without Perl or Cygwin. Keep this window open
+so you can reuse `$sasPython` in the next steps.
+
+```powershell
+git clone https://github.com/chengzhongshan/MCP4SAS.git
+Set-Location MCP4SAS
+py -3 -m venv MCP4SAS_Use_Python/.venv
+$sasPython = ".\MCP4SAS_Use_Python\.venv\Scripts\python.exe"
+& $sasPython -m pip install -r MCP4SAS_Use_Python/requirements.txt
+```
+
+If Windows can't find `py`, use `python` in its place with Python 3.10
+or later, omitting `-3`. Then choose **one** connection below.
+
+**Option A — Local SAS 9.4** uses the Windows COM profile.
+
+```powershell
+$env:SASPY_CFGNAME = "winlocal_com"
+$env:SASPY_CFGFILE = (Resolve-Path .\install\sascfg_windows_local_com.py).Path
+```
+
+**Option B — SAS ODA** requires Java. Extract the
+[three encryption files from SAS](https://support.sas.com/downloads/package.htm?pid=2494)
+into `sas-iom-encryption-jars` under your Windows home folder. Change the
+path below if needed. Enter your credentials at the prompt.
+
+```powershell
+$env:SASPY_CFGNAME = "oda"
+& $sasPython MCP4SAS_Use_Python/install.py --jars-dir "$HOME\sas-iom-encryption-jars"
+$env:SASPY_CFGFILE = (Resolve-Path .\MCP4SAS_Use_Python\.saspy-config\sascfg_personal.py).Path
+& $sasPython run_sas_codes_or_files_in_ODA.py --prompt-sas-oda-auth --check-sas-oda-login-only
+```
+
+**Run the sample** in the same window with either connection.
+
+```powershell
+& $sasPython run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+```
+
+Open the HTML report at the path PowerShell prints. You should see
+[19 students with ages from 11 to 16](#first-sas-result). To run a saved
+program, try `& $sasPython run_sas_codes_or_files_in_ODA.py --file examples/basic_summary.sas`.
+
+Next time, open PowerShell in the MCP4SAS folder and repeat only the lines
+that set `$sasPython`, `$env:SASPY_CFGNAME`, and `$env:SASPY_CFGFILE`
+for your connection. Then run the sample or your own program.
+[More Python setup options](MCP4SAS_Use_Python/README.md)
 
 ## Requirements
 
@@ -536,6 +693,8 @@ python run_sas_codes_or_files_in_ODA.py --check-saspy-connection-only
 ```
 
 </details>
+
+<a id="windows-sas-with-java"></a>
 
 **Connect to Windows SAS through Java (IOM)**
 
@@ -637,18 +796,31 @@ with `linuxlocal` or `winlocal`.
 ## Use with Vagrant
 
 If you have Vagrant and VirtualBox installed, you can try MCP4SAS in an
-Ubuntu virtual machine. The last command runs the installer inside the VM.
+Ubuntu virtual machine. In your **host terminal**, start the machine and
+sign in.
 
 ```bash
 git clone https://github.com/chengzhongshan/MCP4SAS.git
 cd MCP4SAS
 vagrant up
 vagrant ssh
+```
+
+At the **Ubuntu prompt inside the virtual machine**, run the installer.
+
+```bash
 cd /vagrant
 bash install/install_ubuntu.sh
 ```
 
+Stay in that Ubuntu session for the ODA steps below.
+
 ## First SAS ODA login
+
+Use these steps after a **manual Bash installation**. Stay in the MCP4SAS
+folder in Cygwin, macOS Terminal, or Linux Bash. For a guided installation,
+use [VS Code's login commands](#easiest-setup-vs-code-extension-for-copilot-and-codex).
+For native Windows Python, use the [PowerShell instructions](#windows-powershell-with-python).
 
 **1. Locate the three SAS encryption files.** If your SASPy installation
 already has them, go to step 3. Otherwise, sign in with your SAS Profile
@@ -661,9 +833,9 @@ sas.rutil.nls.jar
 sastpj.rutil.jar
 ```
 
-**2. Tell the installer where to find them.** Replace the example folder
-with the one that directly contains the three files. For an existing
-installation, run the following command.
+**2. Tell MCP4SAS where to find them.** Replace the example folder with
+the folder that directly contains all three files. Keep the files there
+after setup.
 
 ```bash
 MCP4SAS_SASPY_IOM_DIR="$HOME/sas-iom-encryption-jars" \
@@ -682,49 +854,51 @@ bash install/install_ubuntu.sh
 
 </details>
 
-**3. Sign in from your terminal.** The prompt saves your credentials in
-SASPy's private `authinfo` file. The connection check runs `PROC SETINIT`
-to confirm that you can use SAS.
+**3. Sign in from your terminal.** Enter your account and password at the
+prompts. This saves your login in SASPy's private `authinfo` file and
+runs `PROC SETINIT` to check the connection.
 
 ```bash
-./run_sas_codes_or_files_in_ODA.pl --prompt-sas-oda-auth --check-sas-oda-login-only
+perl run_sas_codes_or_files_in_ODA.pl --prompt-sas-oda-auth --check-sas-oda-login-only
 ```
 
 <details>
-<summary>Python alternative</summary>
+<summary>Python alternative for macOS and Linux</summary>
+
+If you chose the [separate Python installation](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment),
+use its configuration script in place of the Bash helper in step 2. Adjust
+the folder to match the location of your SAS files.
 
 ```bash
+source MCP4SAS_Use_Python/.venv/bin/activate
+python MCP4SAS_Use_Python/install.py --jars-dir "$HOME/sas-iom-encryption-jars"
 python run_sas_codes_or_files_in_ODA.py --prompt-sas-oda-auth --check-sas-oda-login-only
 ```
 
 </details>
 
-After a successful check, [print your first table](#sas-oda).
+After a successful check, [run the age summary](#sas-oda) in the same terminal.
 For details about the encryption files, see the
 [SASPy connection guide](https://sassoftware.github.io/saspy/configuration.html#sas-iom-client-encryption-jars).
 
 ## Run SAS code from the command line
 
-**Run a few lines.** Use `--code` to send SAS statements from Bash. Here,
-`OPEN_RESULT=0` saves the report without opening a browser. The examples use
-a session called `demo` so you can reuse its temporary tables. For a single
-run, leave out `--persistent` and `--session-id demo`.
+Use the **same terminal** where you selected your SAS connection. These
+commands run SAS directly from the MCP4SAS folder. In PowerShell, follow
+the [Windows Python example](#windows-powershell-with-python).
+
+**Run a few lines.** Use `--code` to send SAS statements from Bash. This
+prints five rows and saves the report without opening a browser.
 
 ```bash
-OPEN_RESULT=0 ./run_sas_codes_or_files_in_ODA.pl \
-  --code "proc print data=sashelp.class(obs=5); run;" \
-  --persistent \
-  --session-id demo
+perl run_sas_codes_or_files_in_ODA.pl --code 'proc print data=sashelp.class(obs=5); run;' --no-open-html
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-OPEN_RESULT=0 python run_sas_codes_or_files_in_ODA.py \
-  --code "proc print data=sashelp.class(obs=5); run;" \
-  --persistent \
-  --session-id demo
+python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class(obs=5); run;' --no-open-html
 ```
 
 </details>
@@ -735,23 +909,20 @@ calculates the average age, height, and weight of the students in
 yours. Put quotes around paths that contain spaces.
 
 ```bash
-OPEN_RESULT=0 ./run_sas_codes_or_files_in_ODA.pl \
-  --file examples/basic_summary.sas \
-  --persistent \
-  --session-id demo
+perl run_sas_codes_or_files_in_ODA.pl --file examples/basic_summary.sas
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-OPEN_RESULT=0 python run_sas_codes_or_files_in_ODA.py \
-  --file examples/basic_summary.sas \
-  --persistent \
-  --session-id demo
+python run_sas_codes_or_files_in_ODA.py --file examples/basic_summary.sas
 ```
 
 </details>
+
+For a sequence of commands that share temporary tables, use
+[a persistent session](#files-saved-data-and-persistent-sessions).
 
 <details>
 <summary>Send code from another command</summary>
@@ -1051,30 +1222,56 @@ python run_sas_codes_or_files_in_ODA.py --code '%macroparas(macrorgx=GTEx);' --p
 
 ## Run the MCP server
 
-The server lets your assistant run SAS and read the results. If the VS Code
-extension already started it, skip to [using your assistant](#recommended-agent-workflow).
-For manual setup, open a terminal in the MCP4SAS folder, select your
-[SAS connection](#quick-start), and start **one** server.
+Use this section to connect an assistant **manually**. The VS Code extension
+starts its own server, and the [command-line examples](#run-sas-code-from-the-command-line)
+can run on their own.
+
+**Terminal 1 — start one server.** Stay in the MCP4SAS folder in the
+terminal where you [ran the sample](#quick-start) so the server inherits
+your SAS settings.
+
+**Perl in Cygwin Terminal, macOS Terminal, or Linux Bash**
 
 ```bash
 perl server.pl daemon -m production -l http://127.0.0.1:8080
 ```
 
 <details>
-<summary>Python alternative</summary>
+<summary>Python in Windows PowerShell, macOS Terminal, or Linux Bash</summary>
+
+Use the [Python edition](MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment)
+for the Python server. It includes the MCP package that the server needs.
+
+In **PowerShell**, use the environment from the
+[Windows installation](#windows-powershell-with-python).
+
+```powershell
+$sasPython = ".\MCP4SAS_Use_Python\.venv\Scripts\python.exe"
+& $sasPython server.py daemon --host 127.0.0.1 --port 8081
+```
+
+In **macOS Terminal or Linux Bash**, activate the environment first.
 
 ```bash
+source MCP4SAS_Use_Python/.venv/bin/activate
 python server.py daemon --host 127.0.0.1 --port 8081
 ```
 
 </details>
+
+**Terminal 2 or your chat app — connect your assistant.** Leave Terminal 1
+running. Open a second terminal for [Codex](#codex) or [Gemini CLI](#gemini-cli),
+or enter the matching address in your [chat app](#other-mcp-clients).
 
 | Server | Address to enter in your assistant |
 | --- | --- |
 | Perl | `http://127.0.0.1:8080/mcp` |
 | Python | `http://127.0.0.1:8081/mcp` |
 
-Keep the terminal open. Press **Ctrl+C** there when you're done.
+Send the [sample request](#first-sas-result) in the assistant's chat.
+For Windows COM, ask the assistant to use `persistent=false` so the job
+runs in a single session. When you're done, press **Ctrl+C** in Terminal 1.
+Next time, start the server again with the same SAS settings.
 
 <details>
 <summary>Run the server in the background on Linux</summary>
@@ -1109,7 +1306,8 @@ Older clients may use the names `run_sas_codes_or_script_in_ODA` and
 <details>
 <summary>Send a program and check its progress from an MCP client</summary>
 
-Pass these arguments to `run_sas_codes_or_files_in_ODA` to print five rows.
+Pass these arguments to `run_sas_codes_or_files_in_ODA` to print five rows
+in a persistent session. For Windows COM, set `persistent` to `"false"`.
 
 ```json
 {
@@ -1141,9 +1339,9 @@ log and any HTML reports your program created.
 
 ## Check the server connection
 
-To check that the **Perl server** is reachable, open a second terminal and
-ask it to list its tools with this JSON-RPC request. You can do this before
-you sign in to SAS.
+To check the **Perl server**, open a second **Bash** terminal (Cygwin on
+Windows) while Terminal 1 is still running. This command asks the server to
+list its tools. You can do this before signing in to SAS.
 
 ```bash
 curl -s http://127.0.0.1:8080/mcp \
@@ -1166,11 +1364,23 @@ For Python, replace `http://127.0.0.1:8080/mcp` with
 
 ### Codex
 
-With the server running, add MCP4SAS from your terminal.
+With the server running in Terminal 1, open **Terminal 2** where the Codex
+CLI is installed. Run the command once for your server.
+
+**Perl server**
 
 ```bash
 codex mcp add mcp4sas --url http://127.0.0.1:8080/mcp
 ```
+
+<details>
+<summary>Python server</summary>
+
+```bash
+codex mcp add mcp4sas --url http://127.0.0.1:8081/mcp
+```
+
+</details>
 
 <details>
 <summary>Configure Codex by editing a file instead</summary>
@@ -1188,7 +1398,9 @@ enabled = true
 
 </details>
 
-Restart Codex and enter `/mcp` to check that MCP4SAS is available.
+Run `codex` in Terminal 2 or restart an open Codex session. Enter `/mcp`
+to check that MCP4SAS is available. Paste the [sample request](#first-sas-result)
+into Codex chat and check the age range in the result.
 [Codex MCP guide](https://developers.openai.com/codex/mcp)
 
 ### Gemini CLI
@@ -1206,7 +1418,8 @@ If you're creating a new file, use the complete example below.
 }
 ```
 
-Restart Gemini CLI and ask it to list the tools available through MCP4SAS.
+In Terminal 2, start or restart Gemini CLI with `gemini`. Ask it to list
+the MCP4SAS tools and try the [sample request](#first-sas-result).
 [Gemini CLI setup example](https://codelabs.developers.google.com/cloud-gemini-cli-mcp-go)
 
 ### Ollama and other local LLM clients
