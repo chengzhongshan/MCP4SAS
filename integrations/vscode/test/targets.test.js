@@ -1,6 +1,29 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const discovery=require('../src/detect'),core=require('../src/core'),routing=require('../src/routing');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+test('missing installer profiles are repaired only for the selected SAS target', async t=>{
+  const repo=fs.mkdtempSync(path.join(os.tmpdir(),'mcp4sas-profile-'));
+  t.after(()=>fs.rmSync(repo,{recursive:true,force:true}));
+  const generated=path.join(repo,'detected-local-sas.py');
+  const file=path.join(repo,'sascfg_winlocal_iom.py');
+  const local={repo,saspyCfgname:'winlocal',saspyCfgfile:file};
+  await assert.rejects(core.runtimeEnvironment(local),/sascfg_winlocal_iom\.py.*Switch SAS Target/);
+  assert.equal(discovery.resolveProfile(local,generated),generated);
+  assert.throws(()=>discovery.resolveProfile({...local,saspyCfgname:'oda'},generated),/Cannot read/);
+  assert.throws(()=>discovery.resolveProfile({...local,saspyCfgfile:path.join(repo,'custom.py')},generated),/custom\.py/);
+  fs.mkdirSync(file);
+  assert.throws(()=>discovery.resolveProfile(local,generated),/Cannot read/);
+  fs.rmdirSync(file);
+  fs.writeFileSync(file,'# custom local settings');
+  assert.equal(discovery.resolveProfile(local,generated),file);
+  const oda={repo,saspyCfgname:'oda',saspyCfgfile:path.join(repo,'previous','sascfg_personal.py')};
+  assert.throws(()=>discovery.resolveProfile(oda,generated),/Cannot read/);
+  const current=path.join(repo,'sascfg_personal.py');
+  fs.writeFileSync(current,'# current settings');
+  assert.equal(discovery.resolveProfile(oda,generated),current);
+  assert.equal(discovery.resolveProfile({...local,saspyCfgname:'winlocal_com',saspyCfgfile:generated},generated),generated);
+});
 for(const [platform,profile,python,sas] of [['win32','winlocal','C:/python.exe','C:/SAS/sas.exe'],['linux','linuxlocal','/usr/bin/python3','/licensed/sas']]) {
   test(`${platform}: ODA/local/ODA keeps independent interpreter, configuration and session port`,()=>{
     const oda={repo:'/repo',python:'/oda/python',saspyCfgname:'oda',saspyCfgfile:'/private/oda.py',sessionPort:41001};

@@ -168,9 +168,27 @@ including its Python, SASPy profile and configuration. Existing terminals keep
 their old environment: use **Terminal > New Terminal** or **MCP4SAS: Open
 MCP4SAS Runtime Terminal** after switching. No manual environment exports are
 required. The extension does not copy login credentials into terminal settings.
-Existing SAS WORK
-tables remain with the session/target that created them; switching does not
-transfer those tables to another SAS environment.
+Existing SAS WORK tables stay in the session that created them.
+
+### If a configuration is missing after reinstalling
+
+VS Code remembers each SAS target across installations. If a terminal reports
+`SASConfigNotFoundError` for `sascfg_winlocal_iom.py`, run **MCP4SAS: Switch
+SAS Target** and select **SAS installed on this computer**. MCP4SAS recreates
+the missing standard Windows profile in its private storage. It keeps the
+OnDemand settings separate. If you used a custom configuration, restore that
+file at the path shown in the error.
+
+Open **MCP4SAS: Open MCP4SAS Runtime Terminal** and check the new terminal
+before running an analysis. In Cygwin Bash, from the MCP4SAS folder, run
+
+```bash
+printf 'Profile %s\nConfiguration %s\n' "$SASPY_CFGNAME" "$SASPY_CFGFILE"
+./run_sas_codes_or_files_in_ODA.pl --open-html --codes 'proc print data=sashelp.class; run;'
+```
+
+For Windows IOM, expect `winlocal` and a report with 19 rows. If the terminal
+still shows the old filename, close it and open a new runtime terminal.
 
 When an older installation has a shared helper port without a target binding,
 the first switch assigns a fresh port to that target. This avoids reusing a

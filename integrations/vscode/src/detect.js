@@ -95,6 +95,27 @@ function configuredTarget(config, found, kind) {
   }
   return r;
 }
+// Quick Setup can outlive a deleted installation. Only replace missing
+// standard profiles, never an unreadable file or a custom connection.
+function resolveProfile(config, generatedLocalFile) {
+  const file=config.saspyCfgfile;
+  const kind=targetKind(config.saspyCfgname);
+  const personal=path.join(config.repo,'sascfg_personal.py');
+  if (!file) {
+    if (kind==='local') return generatedLocalFile;
+    return kind==='oda' && fs.existsSync(personal) ? personal : undefined;
+  }
+  try { core.assertSaspyConfig(config); return file; }
+  catch (error) {
+    if (error.cause?.code!=='ENOENT') throw error;
+    const name=path.basename(file).toLowerCase();
+    if (kind==='local' && (name==='detected-local-sas.py' || name==='sascfg_personal.py'
+        || (config.saspyCfgname==='winlocal' && name==='sascfg_winlocal_iom.py')
+        || (config.saspyCfgname==='winlocal_com' && name==='sascfg_windows_local_com.py'))) return generatedLocalFile;
+    if (kind==='oda' && name==='sascfg_personal.py' && fs.existsSync(personal)) return personal;
+    throw error;
+  }
+}
 const CONNECTION_KEYS=['python','saspyCfgname','saspyCfgfile','sasExecutable','sessionPort','sessionBinding'];
 function sessionBinding(config) {
   return JSON.stringify(['target-bound-v1',...['repo','perl','python','java','saspyCfgname','saspyCfgfile','sasExecutable'].map(k=>config[k]||'')]);
@@ -107,4 +128,4 @@ function rememberTargets(config) {
   targets[kind]=Object.fromEntries(CONNECTION_KEYS.filter(k=>config[k]!==undefined).map(k=>[k,config[k]]));
   return targets;
 }
-module.exports={discoveryPaths,detect,parseProbe,configuredTarget,rememberTargets,targetKind,CONNECTION_KEYS,sessionBinding,needsSessionPort,JARS};
+module.exports={discoveryPaths,detect,parseProbe,configuredTarget,resolveProfile,rememberTargets,targetKind,CONNECTION_KEYS,sessionBinding,needsSessionPort,JARS};

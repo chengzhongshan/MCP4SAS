@@ -1214,6 +1214,18 @@ if (defined $code && $code eq '-') {
     $code = normalize_cli_code_text($code);
 }
 
+# Terminals opened before a reinstall can retain a deleted SASPy profile.
+# Let SASPy expand home-relative paths in the selected Python environment.
+if (length($ENV{SASPY_CFGFILE} // '') && $ENV{SASPY_CFGFILE} !~ m{^~}) {
+    my $path = $ENV{SASPY_CFGFILE};
+    unless (-f $path && -r _) {
+        my $origin = length($saspy_cfgfile // '') ? '--saspy-cfgfile' : 'SASPY_CFGFILE';
+        die "Cannot read SASPy configuration from $origin: $path\n"
+          . "Set --saspy-cfgfile to a readable file for the selected SAS profile.\n"
+          . "In VS Code, run MCP4SAS: Switch SAS Target, reselect the target and open a new terminal.\n";
+    }
+}
+
 MCP4SAS_Temp::initialize(keep => $keep_intermediate_files) unless $dry_run;
 bootstrap_sas_oda_credentials_if_needed();
 

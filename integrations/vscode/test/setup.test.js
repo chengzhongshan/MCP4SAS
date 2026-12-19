@@ -206,6 +206,24 @@ test('Quick Setup saves a portable Cygwin runtime and connects Copilot after ins
     choices.push({label:'SAS installed on this computer',kind:'local'});
     await commands.get('mcp4sas.detectSetup')();
     assert.equal(JSON.parse(fs.readFileSync(path.join(storage,'runtime.json'),'utf8')).sessionPort,local.sessionPort,'unchanged detection keeps the session port');
+    // A reinstall can leave both the active and remembered local target
+    // pointing inside the deleted runtime. Repeat the user's switch command.
+    const missing=path.join(project,'sascfg_winlocal_iom.py');
+    const stale={...local,saspyCfgfile:missing};
+    stale.sessionBinding=mockDiscovery.sessionBinding(stale);
+    stale.targets=mockDiscovery.rememberTargets(stale);
+    fs.writeFileSync(path.join(storage,'runtime.json'),JSON.stringify(stale));
+    fs.unlinkSync(local.saspyCfgfile);
+    choices.push({label:'SAS installed on this computer',kind:'local'});
+    await commands.get('mcp4sas.switchSas')();
+    const repaired=JSON.parse(fs.readFileSync(path.join(storage,'runtime.json'),'utf8'));
+    assert.equal(repaired.saspyCfgfile,local.saspyCfgfile);
+    assert.equal(repaired.targets.local.saspyCfgfile,repaired.saspyCfgfile);
+    assert.deepEqual(repaired.targets.oda,local.targets.oda);
+    assert.equal(repaired.saspyCfgname,'winlocal');
+    assert.equal(mockDiscovery.needsSessionPort(repaired),false);
+    assert.match(fs.readFileSync(repaired.saspyCfgfile,'utf8'),/java.library.path/);
+    assert.ok(messages.some(line=>line.includes(missing)&&line.includes('new terminal')));
     choices.push({label:'SAS OnDemand for Academics',kind:'oda'});
     await commands.get('mcp4sas.detectSetup')();
     const oda=JSON.parse(fs.readFileSync(path.join(storage,'runtime.json'),'utf8'));

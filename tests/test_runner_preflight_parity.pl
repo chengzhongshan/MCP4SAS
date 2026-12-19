@@ -60,6 +60,25 @@ isnt($invalid_exit, 0, 'unknown macro mode is rejected');
 like($invalid_output, qr/--oda-macro-loading must be targeted, full, or none/,
     'invalid mode lists all supported values');
 
+{
+    my $folder = tempdir(CLEANUP => 1);
+    local $ENV{SASPY_CFGFILE} = "$folder/missing config.py";
+    for my $entry (qw(files script)) {
+        my $stderr = gensym();
+        my $pid = open3(my $in, my $out, $stderr, $^X,
+            "$FindBin::Bin/../run_sas_codes_or_${entry}_in_ODA.pl",
+            '--saspy-cfgname', 'winlocal', '--codes', 'proc print data=sashelp.class; run;');
+        close $in;
+        my $message = do { local $/; (<$out> // '') . (<$stderr> // '') };
+        waitpid($pid, 0);
+        isnt($?, 0, "$entry rejects a deleted SASPy configuration");
+        like($message, qr/SASPY_CFGFILE: .*missing config\.py.*Switch SAS Target.*new terminal/s,
+            "$entry identifies the stale terminal setting and recovery command");
+        unlike($message, qr/Running SAS code|intermediate directory|Traceback/,
+            "$entry checks the configuration before creating a job");
+    }
+}
+
 # The workflow sets PIPELINE_PYTHON_BIN. Keep Perl-only installations usable.
 SKIP: {
     my $python = $ENV{PIPELINE_PYTHON_BIN};

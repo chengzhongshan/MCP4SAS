@@ -462,12 +462,12 @@ async function detectSetup(choose=false,forceChoice=false) {
   let updated=kind==='custom'?{...config}:discovery.configuredTarget(config,found,kind);
   if(kind==='custom'&&config.python&&!found.python.some(x=>x.saspy&&(x.candidate===config.python||x.python===config.python)))throw new Error('The Python saved for your custom SAS connection is unavailable or cannot import SASPy. Restore that environment or rerun Quick Setup. Your custom connection was preserved.');
   const generatedLocalFile=path.join(context.globalStorageUri.fsPath,'detected-local-sas.py');
-  if(kind==='local'&&(!updated.saspyCfgfile||updated.saspyCfgfile===generatedLocalFile)) {
-    const file=path.join(context.globalStorageUri.fsPath,'detected-local-sas.py');
-    const text=localProfile.source(updated,process.platform);
-    core.writePrivate(file,text);updated.saspyCfgfile=file;
+  const savedFile=updated.saspyCfgfile;
+  updated.saspyCfgfile=discovery.resolveProfile(updated,generatedLocalFile);
+  if(kind==='local'&&updated.saspyCfgfile===generatedLocalFile) {
+    core.writePrivate(generatedLocalFile,localProfile.source(updated,process.platform));
   }
-  if(kind==='oda'&&!updated.saspyCfgfile&&fs.existsSync(path.join(config.repo,'sascfg_personal.py')))updated.saspyCfgfile=path.join(config.repo,'sascfg_personal.py');
+  core.assertSaspyConfig(updated);
   const remembered=updated.targets?.[kind]||config;
   const before=JSON.stringify([remembered.python,remembered.saspyCfgname,remembered.saspyCfgfile,remembered.sasExecutable]),after=JSON.stringify([updated.python,updated.saspyCfgname,updated.saspyCfgfile,updated.sasExecutable]);
   if(before!==after||discovery.needsSessionPort(updated)) {
@@ -478,6 +478,12 @@ async function detectSetup(choose=false,forceChoice=false) {
   updated.sessionBinding=discovery.sessionBinding(updated);
   updated.targets=discovery.rememberTargets(updated);
   core.writePrivate(configFile(),JSON.stringify(updated,null,2)+'\n');emitter.fire();
+  if(savedFile && savedFile!==updated.saspyCfgfile) {
+    const notice='The previous SASPy configuration is missing: '+savedFile+'. Using '+updated.saspyCfgfile+
+      ' for '+updated.saspyCfgname+'. Open a new terminal to use the corrected path.';
+    output.appendLine(notice);
+    vscode.window.showWarningMessage?.(notice);
+  }
   updateTargetStatus();
   output.appendLine('Detected Python: '+(updated.python||'installer environment')+'; SASPy target: '+(updated.saspyCfgname||'oda'));
   if(kind==='oda'&&found.oda?.missing_jars?.length&&found.jarDirectory)await configureJars(found.jarDirectory);
@@ -501,7 +507,7 @@ function updateTargetStatus() {
   const config=readConfig();
   if(!config){terminalTarget.apply(context,vscode,null);if(targetStatus){targetStatus.text='$(database) Set Up SAS';targetStatus.tooltip='Configure MCP4SAS for this computer';targetStatus.command='mcp4sas.setup';targetStatus.show();}return;}
   const profile=config.saspyCfgname||'oda';
-  try {core.assertRepo(config.repo);if(!fs.statSync(config.cwd).isDirectory())throw Error('Saved project folder is unavailable.');}
+  try {core.assertRepo(config.repo);if(!fs.statSync(config.cwd).isDirectory())throw Error('Saved project folder is unavailable.');core.assertSaspyConfig(config);}
   catch(error){terminalTarget.apply(context,vscode,null);if(targetStatus){targetStatus.text='$(warning) Repair SAS Setup';targetStatus.tooltip=error.message;targetStatus.command='mcp4sas.setup';targetStatus.show();}return;}
   terminalTarget.apply(context,vscode,config);
   if(!targetStatus)return;
@@ -580,7 +586,7 @@ async function activate(ctx) {
     onDidChangeMcpServerDefinitions: emitter.event,
     provideMcpServerDefinitions() {
       if (!vscode.workspace.isTrusted || vscode.env.remoteName || !context.globalState.get('copilotEnabled') || !readConfig()) return [];
-      try {const config=readConfig();core.assertRepo(config.repo);if(!fs.statSync(config.cwd).isDirectory())throw Error('Saved project folder is unavailable. Run MCP4SAS: Quick Setup.');}
+      try {const config=readConfig();core.assertRepo(config.repo);core.assertSaspyConfig(config);if(!fs.statSync(config.cwd).isDirectory())throw Error('Saved project folder is unavailable. Run MCP4SAS: Quick Setup.');}
       catch(error){output.appendLine(error.message);return [];}
       const launch = launchSettings();
       const server = new vscode.McpStdioServerDefinition('MCP4SAS', launch.command, launch.args, launch.env, VERSION);

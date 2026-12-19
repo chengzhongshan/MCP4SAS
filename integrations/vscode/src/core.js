@@ -172,7 +172,21 @@ async function toPosix(native, perl) {
   if (process.platform !== 'win32') return native;
   return run(path.join(path.dirname(perl), 'cygpath.exe'), ['-u', native], { env: cygwinEnvironment(perl) });
 }
+// Only check native paths here. Cygwin paths need the selected Perl's mount
+// table, and relative paths are interpreted in the runner's working directory.
+function assertSaspyConfig(config) {
+  const file = config.saspyCfgfile;
+  if (!file || !path.isAbsolute(file) || (process.platform === 'win32' && file.startsWith('/') && !file.startsWith('//'))) return;
+  try {
+    if (!fs.statSync(file).isFile()) throw Error('Expected a regular file');
+    fs.accessSync(file, fs.constants.R_OK);
+  } catch (cause) {
+    throw new Error('Cannot read the saved SASPy configuration for ' + (config.saspyCfgname || 'oda') + ': ' + file +
+      '. Restore the file or run MCP4SAS: Switch SAS Target and reselect your SAS installation. Then open a new terminal.', {cause});
+  }
+}
 async function runtimeEnvironment(config) {
+  assertSaspyConfig(config);
   const env = connectionEnvironment(config, { ...process.env, OPEN_RESULT: '0', SAS_ODA_AUTOLOAD_MACROS: '0' });
   if (config.java) env.SASPY_JAVA_WIN = config.java;
   if (process.platform === 'win32') {
@@ -200,4 +214,4 @@ function allocateSessionPort() {
     server.listen(0, '127.0.0.1', () => { const port = server.address().port; server.close(() => resolve(port)); });
   });
 }
-module.exports = { run, platformInstaller, installSourceFiles, cleanupStaging, connectionEnvironment, allocateSessionPort, cygwinEnvironment, caBundleEnvironment, assertWritableProject, installedPerl, discoveryReply, assertRepo, shellQuote, launcher, mergeCodex, writeCodex, writePrivate, toPosix, runtimeEnvironment, BEGIN, END };
+module.exports = { run, platformInstaller, installSourceFiles, cleanupStaging, connectionEnvironment, allocateSessionPort, cygwinEnvironment, caBundleEnvironment, assertWritableProject, installedPerl, discoveryReply, assertRepo, assertSaspyConfig, shellQuote, launcher, mergeCodex, writeCodex, writePrivate, toPosix, runtimeEnvironment, BEGIN, END };
