@@ -25,6 +25,7 @@ test('Quick Setup saves a portable Cygwin runtime and connects Copilot after ins
   const statusBar={show(){},dispose(){}};
   const choices = ['Install MCP4SAS for this computer', 'Choose an existing Cygwin Perl', [{ label: 'GitHub Copilot' }]];
   const dialogs = [portable];
+  const messages = [];
   let onTaskEnd,taskExitCode=0,missingPrerequisites='',busyPrerequisites=false;
   const disposable = () => ({ dispose() {} });
   const vscode = {
@@ -43,7 +44,7 @@ test('Quick Setup saves a portable Cygwin runtime and connects Copilot after ins
     window: {
       createStatusBarItem() { return statusBar; },
       createTerminal(options) { terminals.push(options); return { show() {} }; },
-      createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }),
+      createOutputChannel: () => ({ appendLine(line) { messages.push(line); }, show() {}, dispose() {} }),
       showQuickPick: async () => choices.shift(),
       showOpenDialog: async () => [{ fsPath: dialogs.shift() }],
       withProgress: async (options, fn) => fn(),
@@ -135,10 +136,12 @@ test('Quick Setup saves a portable Cygwin runtime and connects Copilot after ins
     assert.equal(terminals.at(-1).shellPath, path.join(path.dirname(portable), 'bash.exe'));
     assert.equal(terminals.at(-1).env.HOME, '/selected/private-home');
     assert.equal(terminals.at(-1).env.CHERE_INVOKING, '1');
+    assert.match(messages.at(-1), /perl run_sas_codes_or_files_in_ODA\.pl --open-html --code /);
     const otherProject = path.join(root, "Another reader's project"); fs.mkdirSync(otherProject);
     vscode.workspace.workspaceFolders = [{ uri: { fsPath: otherProject } }];
     await commands.get('mcp4sas.openRuntimeTerminal')();
     assert.equal(terminals.at(-1).cwd, otherProject, 'changing the open folder does not reopen the old runtime directory');
+    assert.match(messages.at(-1), /run_sas_codes_or_files_in_ODA\.pl' --open-html --code /);
     vscode.workspace.workspaceFolders = [{ uri: { fsPath: project } }];
     assert.equal(tasks[0].execution.command, path.join(path.dirname(portable), 'bash.exe'));
     assert.ok(tasks[0].execution instanceof vscode.ProcessExecution);

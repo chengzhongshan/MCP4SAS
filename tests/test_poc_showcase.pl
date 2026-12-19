@@ -60,6 +60,26 @@ for my $path (glob("$root/docs/poc/*.md"),glob("$example/*.md")) {
 like(bytes("$root/docs/poc/README.md"),qr/\*\*Synthetic\*\*/,'synthetic oncoprint identified');
 like(bytes("$root/docs/poc/README.md"),qr/not completed trials/,'agent benchmark not implied');
 like(bytes("$root/README.md"),qr{docs/poc/README\.md},'homepage links showcase');
+subtest 'Interactive terminal examples request the HTML report' => sub {
+    my %seen_runner;
+    for my $page (qw(README.md MCP4SAS_Use_Python/README.md integrations/vscode/README.md
+                     examples/README.md docs/architecture/README.md docs/PYTHON_DEMOS.md
+                     docs/LOCAL_SAS_HOME.md docs/VSCODE_RUNNER_PERFORMANCE.md)) {
+        my $text = bytes("$root/$page");
+        $text =~ s/\r\n/\n/g;
+        for my $block ($text =~ /^```(?:bash|sh|powershell)\n(.*?)^```/msg) {
+            $block =~ s/[\\`]\n/ /g;
+            for my $line (split /\n/, $block) {
+                next if $line =~ /^\s*#|\s--dry-run\b/;
+                next unless $line =~ /run_sas_codes_or_(?:files|script)_in_ODA\.(pl|py)\s.*?--(?:code|file)(?:[ =]|$)/;
+                $seen_runner{$1}++ if $page eq 'README.md';
+                like($line, qr/\s--open-html(?:\s|$)/, "$page opens the report") or diag($line);
+                unlike($line, qr/\s--(?:no-open-html|no-html[-_]info|json)\b/, "$page keeps browser output enabled");
+            }
+        }
+    }
+    ok($seen_runner{pl} && $seen_runner{py}, 'homepage includes both runners');
+};
 my $temp=tempdir(CLEANUP=>1);
 my ($status,$stdout,$stderr)=command($^X,"$example/run_example.pl",'--list');
 is($status,0,'list works without SAS');

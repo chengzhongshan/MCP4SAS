@@ -20,12 +20,15 @@ python run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summar
 python examples/poc/run_example.py --case clustergram
 ```
 
-Normal terminal output matches the Perl runner's compact result messages.
-For example, `python run_sas_codes_or_files_in_ODA.py --open-html --code
-"%macroparas(macrorgx=GTEx);proc print;run;"` reports the saved HTML and full SAS
-log paths and completion status. The original macro's styled HTML is retained.
-Add `--print-sas-log` to print the complete report in the terminal; `--json`
-continues to return the structured result.
+To look up GTEx macros and open the formatted results, run this command.
+
+```bash
+python run_sas_codes_or_files_in_ODA.py --open-html --code '%macroparas(macrorgx=GTEx);proc print;run;'
+```
+
+Both runners show the completion status and paths to the HTML report and SAS
+log. With Python, add `--print-sas-log` to read the full log in the terminal
+or use `--json` for structured output without opening a browser.
 
 After Quick Setup has installed and configured the compatible project SASPy
 environment, the direct runner finds it automatically. You do not need a

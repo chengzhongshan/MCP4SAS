@@ -992,13 +992,13 @@ Options:
                              Pass '-' to read SAS code from STDIN, which is
                              the most reliable way to submit raw DATALINES/CARDS
                              blocks or other multi-line code from the shell.
-                             Literal '\n', '\r\n', and '\t' sequences in a
+                             Literal '\\n', '\\r\\n', and '\\t' sequences in a
                              direct --code string are expanded before submit.
   -f, --file <file>          SAS script file to execute
   -m, --macro-dir <dir>      Directory containing macro files; unreachable paths fall back to the current working directory (default: ./)
   --no-html-info             Do not save or open the returned HTML output.
   --no-html_info             Legacy alias for --no-html-info
-  --open-html                Request opening saved HTML (default); overrides OPEN_RESULT.
+  --open-html                Open the saved report in your default browser, overriding OPEN_RESULT.
   --no-open-html             Save HTML without opening it. Firefox is not required.
   -p, --output-prefix <prefix> Prefix for output files (default: output)
     --persistent             Keep SAS session alive for multiple runs, only working with --session-id. If not specified, a new session is created and destroyed for each run.
@@ -1087,40 +1087,35 @@ Environment:
                                      Optional persistent session-server response timeout.
                                      If unset, it follows SAS_ODA_RUN_TIMEOUT_SECONDS; set 0 to disable.
 
-Examples:
-  $0 --upload-file mydata.csv --upload-file myplot.png --persistent --session-id mysession
-  $0 --upload-file mydata.csv --no-skip-upload-if-same --persistent --session-id mysession
-  $0 --download-file '~/my.file.txt' --download-local-path ./my.file.txt --persistent --session-id mysession
-  $0 --download-file '~/a.txt' --download-file '~/b.txt' --download-local-path ./a.txt --download-local-path ./b.txt
-  $0 --dir4listing '~/Macros' --persistent --session-id mysession
-  $0 --delete-file my.file.txt --delete-file old.log --persistent --session-id mysession
-  $0 --delete-file-rgx '^tmp_.*\\.sas\$' --delete-dir '~' --persistent --session-id mysession
-  $0 --file-info '~/big.tsv.gz' --file-info '~/plot.png' --persistent --session-id mysession
-  $0 --kill-saspy-sessions
-  $0 --code "proc print data=sashelp.class; run;" --persistent --session-id mysession
-  $0 --file long_job.sas --run-timeout-seconds 7200 --persistent --session-id mysession
-  $0 --file very_long_job.sas --no-run-timeout --persistent --session-id mysession
-  $0 --code 'data a;do i=1 to 1000;x=i**2;output;rc=sleep(1);end;run;proc print data=a(obs=10);run
-;' --no-run-timeout --persistent --session-id mysession
-  $0 --code "data a;input a @@;datalines;\n10 20\n;run;proc print data=a;run;" --persistent --session-id mysession
-  ./run_sas_codes_or_script_in_ODA.pl --code 'data a;input a @@;datalines;\n10 20\n;run;proc print;run; ' --persistent --session-id ms1
-  $0 --file script1.sas --persistent --session-id mysession
-  $0 --file script2.sas --session-id mysession
-  perl -S run_sas_codes_or_script_in_ODA.pl   --code "data a; set sashelp.cars; run;"   --persistent --session-id reuse_test --output-prefix reuse1
-  #Note: the above command creates a session "reuse_test" and runs code to create dataset "a". The next command reuses the same session to print dataset "a".
-  #Macros in ~/Macros are auto-imported only when the session is created; they are not re-imported on reuse.
-  #both --persistent and --session-id must be used together to enable session reuse. The output files will have prefixes "reuse1" and "reuse2" respectively.
-  perl -S run_sas_codes_or_script_in_ODA.pl   --code "proc print data=a; run;"   --persistent --session-id reuse_test --output-prefix reuse2
-  printf '%s\\n' \\
-    'data a;' \\
-    'input a @@;' \\
-    'datalines;' \\
-    '10 20' \\
-    ';' \\
-    'run;' \\
-    'proc print data=a;' \\
-    'run;' |
-  $0 --code - --persistent --session-id mysession
+Examples (run from your MCP4SAS folder):
+  # Keep --open-html in the VS Code MCP4SAS Runtime terminal, which sets OPEN_RESULT=0.
+  # For an unattended run, use --no-open-html to save the report for later.
+  perl "$0" --open-html --code 'proc print data=sashelp.class; run;'
+  perl "$0" --open-html --file examples/basic_summary.sas
+
+  # Keep WORK.A for the second command. Only PROC PRINT produces a report.
+  perl "$0" --open-html --code 'data a; set sashelp.cars; run;' --persistent --session-id reuse_test --output-prefix reuse1
+  perl "$0" --open-html --code 'proc print data=a; run;' --persistent --session-id reuse_test --output-prefix reuse2
+
+  # Use your own .sas files to try a two-hour limit or remove the time limit.
+  perl "$0" --open-html --file long_job.sas --run-timeout-seconds 7200 --persistent --session-id mysession
+  perl "$0" --open-html --file very_long_job.sas --no-run-timeout --persistent --session-id mysession
+
+  # Pass DATALINES as text or pipe the program to the runner in Bash.
+  perl "$0" --open-html --code 'data a;input a @@;datalines;\\n10 20\\n;run;proc print data=a;run;'
+  printf '%s\\n' 'data a;' 'input a @@;' 'datalines;' '10 20' ';' 'run;' 'proc print data=a; run;' | \\
+    perl "$0" --open-html --code - --persistent --session-id mysession
+
+File transfers and session management:
+  perl "$0" --upload-file mydata.csv --upload-file myplot.png --persistent --session-id mysession
+  perl "$0" --upload-file mydata.csv --no-skip-upload-if-same --persistent --session-id mysession
+  perl "$0" --download-file '~/my.file.txt' --download-local-path ./my.file.txt --persistent --session-id mysession
+  perl "$0" --download-file '~/a.txt' --download-file '~/b.txt' --download-local-path ./a.txt --download-local-path ./b.txt
+  perl "$0" --dir4listing '~/Macros' --persistent --session-id mysession
+  perl "$0" --delete-file my.file.txt --delete-file old.log --persistent --session-id mysession
+  perl "$0" --delete-file-rgx '^tmp_.*\\.sas\$' --delete-dir '~' --persistent --session-id mysession
+  perl "$0" --file-info '~/big.tsv.gz' --file-info '~/plot.png' --persistent --session-id mysession
+  perl "$0" --kill-saspy-sessions
 USAGE
     print <<'LOCAL_WINDOWS_EXAMPLE';
 
@@ -1135,23 +1130,23 @@ Local Windows SAS 9.4 from Cygwin (when SAS and native Windows SASPy are install
   # Check local IOM authentication:
   perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
 
-  # Execute SAS code and save HTML plus the SAS log:
-  perl run_sas_codes_or_files_in_ODA.pl \
+  # Open the HTML report and save the SAS log.
+  perl run_sas_codes_or_files_in_ODA.pl --open-html \
     --code 'proc print data=sashelp.class(obs=5); run; %put MCP4SAS_WINDOWS_PASS;' \
     --output-prefix "SAS_Output_RandID_winlocal_$(date +%Y%m%d_%H%M%S)" \
     --run-timeout-seconds 120
 
   # Reuse WORK data in a persistent local session (keep the same environment):
-  perl run_sas_codes_or_files_in_ODA.pl \
+  perl run_sas_codes_or_files_in_ODA.pl --open-html \
     --code 'data a; set sashelp.class(obs=5); run; proc print data=a; run;' \
     --output-prefix "SAS_Output_RandID_winlocal_create_$(date +%Y%m%d_%H%M%S)" \
     --run-timeout-seconds 120 --persistent --session-id mc1
-  perl run_sas_codes_or_files_in_ODA.pl --code 'proc print data=work.a; run;' \
+  perl run_sas_codes_or_files_in_ODA.pl --open-html --code 'proc print data=work.a; run;' \
     --output-prefix "SAS_Output_RandID_winlocal_reuse_$(date +%Y%m%d_%H%M%S)" \
     --run-timeout-seconds 120 --persistent --session-id mc1
 
   # Or execute a local SAS program:
-  perl run_sas_codes_or_files_in_ODA.pl --file example.sas \
+  perl run_sas_codes_or_files_in_ODA.pl --open-html --file examples/basic_summary.sas \
     --output-prefix "SAS_Output_RandID_winlocal_file_$(date +%Y%m%d_%H%M%S)"
 
   # Adjust Python/config paths for other installations. The winlocal profile
@@ -1171,7 +1166,7 @@ Local Linux SAS using STDIO (requires installed Linux SAS and Linux SASPy):
   export SASPY_LOCAL_SAS_PATH='/path/to/your/SASFoundation/9.4/sas'
   export SAS_ODA_AUTOLOAD_MACROS=0
   perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
-  perl run_sas_codes_or_files_in_ODA.pl --dir4local_sas_home "$PWD/local_sas_home" \
+  perl run_sas_codes_or_files_in_ODA.pl --open-html --dir4local_sas_home "$PWD/local_sas_home" \
     --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
     --output-prefix SAS_Output_RandID_linuxlocal --persistent --session-id linux_demo \
     --run-timeout-seconds 120

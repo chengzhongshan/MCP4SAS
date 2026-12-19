@@ -54,7 +54,8 @@ with your SAS connection selected. You don't need to start an MCP server.
 
 **Keep `--open-html` in the command you choose.** It opens the saved report
 in your default browser. The **MCP4SAS Runtime** terminal in VS Code sets
-`OPEN_RESULT=0`, so without the flag the report stays closed.
+`OPEN_RESULT=0`, so without the flag the report stays closed. If the command
+in the **MCP4SAS** Output panel omits the flag, add it before `--code`.
 
 ```bash
 perl run_sas_codes_or_files_in_ODA.pl --open-html \

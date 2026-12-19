@@ -317,7 +317,7 @@ async function openRuntimeTerminal() {
   terminal.show();
   const runner = cwd === config.repo ? 'run_sas_codes_or_files_in_ODA.pl' : core.shellQuote(await core.toPosix(path.join(config.repo, 'run_sas_codes_or_files_in_ODA.pl'), config.perl));
   output.appendLine(`Terminal folder (VS Code and Cygwin write check passed): ${cwd}`);
-  output.appendLine(`Manual command from this terminal: perl ${runner} --code 'proc print data=sashelp.class; run;'`);
+  output.appendLine(`Manual command from this terminal: perl ${runner} --open-html --code 'proc print data=sashelp.class; run;'`);
   return terminal;
 }
 async function configureProjectTerminal(cwd) {

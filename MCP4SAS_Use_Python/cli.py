@@ -240,18 +240,21 @@ def parser():
         allow_abbrev=False,
         formatter_class=RunnerHelpFormatter,
         epilog="""Examples (run from your MCP4SAS folder):
-  python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class; run;'
-  python run_sas_codes_or_files_in_ODA.py --file analysis.sas --macro-dir ./Macros
-  python run_sas_codes_or_files_in_ODA.py --code - --persistent --session-id lesson
-  python run_sas_codes_or_files_in_ODA.py --file analysis.sas --no-open-html
+  python run_sas_codes_or_files_in_ODA.py --open-html --code 'proc print data=sashelp.class; run;'
+  python run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summary.sas
+  python run_sas_codes_or_files_in_ODA.py --open-html --file analysis.sas --macro-dir ./Macros
+  echo 'proc print data=sashelp.class; run;' | python run_sas_codes_or_files_in_ODA.py --open-html --code - --persistent --session-id lesson
   python run_sas_codes_or_files_in_ODA.py --upload-file a.csv --upload-file b.csv
   python run_sas_codes_or_files_in_ODA.py --check-saspy-connection-only
   python MCPDeps/result_browser.py --check
 
 Environment: SAS_ODA_RUN_TIMEOUT_SECONDS, SAS_ODA_RUN_TIMEOUT_GRACE_SECONDS,
 SASPY_CFGNAME, SASPY_CFGFILE, OPEN_RESULT. Use --prompt-sas-oda-auth instead
-of passing a password on the command line. Opening HTML uses the OS default
-application; Firefox is not required. --no-open-html keeps the HTML file.
+of passing a password on the command line.
+
+Keep --open-html to open the report in your default browser even when
+OPEN_RESULT=0, as in the VS Code MCP4SAS Runtime terminal. Firefox is not required.
+Use --no-open-html to save the report for later without opening a window.
 See docs/RUNNER_CLI_PARITY.md for deliberate differences from Perl.
 """,
     )
