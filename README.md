@@ -50,10 +50,14 @@ paste this request into **Copilot or Codex chat**.
 **From a terminal**, run the same analysis in the folder containing
 `server.pl`. In VS Code, choose **MCP4SAS: Open MCP4SAS Runtime Terminal**.
 After a manual installation, use [Cygwin, macOS Terminal, or Linux Bash](#quick-start)
-with your SAS connection selected. This command runs without an MCP server.
+with your SAS connection selected. You don't need to start an MCP server.
+
+Use `--open-html` with either the Perl or Python runner to open the saved
+report in your default browser. Use `--no-open-html` to save it for later.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 <details>
@@ -63,13 +67,14 @@ For [Windows PowerShell](#windows-powershell-with-python), use the command with
 `$sasPython`. In Bash with your Python environment active, run this command.
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+python run_sas_codes_or_files_in_ODA.py --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 </details>
 
-Open the HTML report at the path printed in the terminal. Look for these
-values in the **Age** table.
+If the browser doesn't open, find `HTML output saved to` in the terminal
+and open the `.html` file at that path. The **Age** table should look like this.
 
 | N | N Miss | Minimum | Maximum |
 | ---: | ---: | ---: | ---: |
@@ -113,6 +118,7 @@ With [Windows PowerShell](#windows-powershell-with-python) and SAS ODA, run
 
 </details>
 
+The `run_example` scripts collect files without opening a browser.
 Open `files/hello.csv` in the new `SAS_Output_PoC_*` folder. Replace
 `hello` with `forest` to draw a forest plot or `clustergram` to draw the
 heatmap above. For a single Windows COM run, try the
@@ -167,7 +173,8 @@ commands in the same **Cygwin, macOS, or Linux terminal**.
 ```bash
 export SASPY_CFGNAME=oda
 export SAS_ODA_AUTOLOAD_MACROS=0
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 <details>
@@ -179,13 +186,14 @@ active, run the following commands.
 ```bash
 export SASPY_CFGNAME=oda
 export SAS_ODA_AUTOLOAD_MACROS=0
-python run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+python run_sas_codes_or_files_in_ODA.py --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 </details>
 
-Open the HTML report at the printed path. The [age summary](#first-sas-result)
-should show 19 students, ages 11 to 16. To see individual rows, try
+The [age summary](#first-sas-result) should show 19 students, ages 11 to 16.
+To see individual rows, try
 [the `hello` example](#scientific-proof-of-concept-and-runnable-examples).
 
 If your workplace blocks the connection, ask IT to allow outbound TCP port
@@ -203,7 +211,8 @@ export SASPY_CFGFILE="$PWD/install/sascfg_linux_local.py"
 export SASPY_CFGNAME=linuxlocal
 export SASPY_LOCAL_SAS_PATH='/path/to/your/SASFoundation/9.4/sas'
 export SAS_ODA_AUTOLOAD_MACROS=0
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 Set `SASPY_LOCAL_SAS_ENCODING` if your installation uses a different character
@@ -224,7 +233,8 @@ export SASPY_CFGNAME=winlocal_com
 export SAS_ODA_AUTOLOAD_MACROS=0
 # If needed, install dependencies into this native Windows Python first:
 # "$PIPELINE_PYTHON_BIN" -m pip install saspy pywin32
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
 This COM connection runs one program at a time. For a persistent session,
@@ -255,7 +265,7 @@ commands and quoted SAS paths.
 perl run_sas_codes_or_files_in_ODA.pl \
   --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
   --dir4local_sas_home ./local_sas_home \
-  --run-timeout-seconds 120
+  --run-timeout-seconds 120 --open-html
 ```
 
 To try a file transfer, put `example.csv` in the project folder.
@@ -296,7 +306,7 @@ perl run_sas_codes_or_files_in_ODA.pl \
   --persistent --session-id demo --run-timeout-seconds 120
 perl run_sas_codes_or_files_in_ODA.pl \
   --code 'proc print data=work.a; run;' \
-  --persistent --session-id demo --run-timeout-seconds 120
+  --persistent --session-id demo --run-timeout-seconds 120 --open-html
 ```
 
 <details>
@@ -308,7 +318,7 @@ python run_sas_codes_or_files_in_ODA.py \
   --persistent --session-id demo --run-timeout-seconds 120
 python run_sas_codes_or_files_in_ODA.py \
   --code 'proc print data=work.a; run;' \
-  --persistent --session-id demo --run-timeout-seconds 120
+  --persistent --session-id demo --run-timeout-seconds 120 --open-html
 ```
 
 </details>
@@ -591,12 +601,16 @@ $env:SASPY_CFGFILE = (Resolve-Path .\MCP4SAS_Use_Python\.saspy-config\sascfg_per
 **Run the sample** in the same window with either connection.
 
 ```powershell
-& $sasPython run_sas_codes_or_files_in_ODA.py --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
+& $sasPython run_sas_codes_or_files_in_ODA.py --open-html --code 'proc means data=sashelp.class n nmiss min max; var age; run;'
 ```
 
-Open the HTML report at the path PowerShell prints. You should see
-[19 students with ages from 11 to 16](#first-sas-result). To run a saved
-program, try `& $sasPython run_sas_codes_or_files_in_ODA.py --file examples/basic_summary.sas`.
+The report should show [19 students with ages from 11 to 16](#first-sas-result).
+PowerShell also prints the path to the saved report. To run a saved program
+and open its results, try this command.
+
+```powershell
+& $sasPython run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summary.sas
+```
 
 Next time, open PowerShell in the MCP4SAS folder and repeat only the lines
 that set `$sasPython`, `$env:SASPY_CFGNAME`, and `$env:SASPY_CFGFILE`
@@ -710,7 +724,7 @@ export SAS_ODA_AUTOLOAD_MACROS=0
 perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
 
 perl run_sas_codes_or_files_in_ODA.pl \
-  --code 'proc print data=sashelp.class(obs=5); run;' \
+  --open-html --code 'proc print data=sashelp.class(obs=5); run;' \
   --output-prefix "SAS_Output_RandID_winlocal_$(date +%Y%m%d_%H%M%S)"
 ```
 
@@ -887,18 +901,29 @@ Use the **same terminal** where you selected your SAS connection. These
 commands run SAS directly from the MCP4SAS folder. In PowerShell, follow
 the [Windows Python example](#windows-powershell-with-python).
 
-**Run a few lines.** Use `--code` to send SAS statements from Bash. This
-prints five rows and saves the report without opening a browser.
+**Choose how to view the report.** Both runners normally open HTML results
+automatically. These options override the `OPEN_RESULT` setting for one run.
+
+- `--open-html` asks your computer to open the saved report, even if you set `OPEN_RESULT=0`.
+- `--no-open-html` saves the same report without opening a window. This is useful for batch jobs or SSH sessions.
+
+These options apply when SAS produces a report. A program that only creates
+a table may return just a log. Python's `--json` mode keeps the browser closed.
+
+**Run a few lines.** In Bash, use `--code` to print the first five rows of
+`SASHELP.CLASS` and open the report.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc print data=sashelp.class(obs=5); run;' --no-open-html
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc print data=sashelp.class(obs=5); run;'
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class(obs=5); run;' --no-open-html
+python run_sas_codes_or_files_in_ODA.py --open-html \
+  --code 'proc print data=sashelp.class(obs=5); run;'
 ```
 
 </details>
@@ -909,14 +934,14 @@ calculates the average age, height, and weight of the students in
 yours. Put quotes around paths that contain spaces.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl --file examples/basic_summary.sas
+perl run_sas_codes_or_files_in_ODA.pl --open-html --file examples/basic_summary.sas
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --file examples/basic_summary.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summary.sas
 ```
 
 </details>
@@ -940,7 +965,7 @@ printf '%s\n' \
   'run;' \
   'proc print data=a;' \
   'run;' |
-OPEN_RESULT=0 ./run_sas_codes_or_files_in_ODA.pl \
+./run_sas_codes_or_files_in_ODA.pl --open-html \
   --code - \
   --persistent \
   --session-id demo
@@ -959,7 +984,7 @@ printf '%s\n' \
   'run;' \
   'proc print data=a;' \
   'run;' |
-OPEN_RESULT=0 python run_sas_codes_or_files_in_ODA.py \
+python run_sas_codes_or_files_in_ODA.py --open-html \
   --code - \
   --persistent \
   --session-id demo
@@ -977,7 +1002,7 @@ limit to the whole run. Python applies it to each operation. To remove the
 runner's time limit, use `--no-run-timeout`.
 
 ```bash
-OPEN_RESULT=0 ./run_sas_codes_or_files_in_ODA.pl \
+./run_sas_codes_or_files_in_ODA.pl --no-open-html \
   --file long_job.sas \
   --run-timeout-seconds 7200 \
   --persistent \
@@ -988,7 +1013,7 @@ OPEN_RESULT=0 ./run_sas_codes_or_files_in_ODA.pl \
 <summary>Python alternative</summary>
 
 ```bash
-OPEN_RESULT=0 python run_sas_codes_or_files_in_ODA.py \
+python run_sas_codes_or_files_in_ODA.py --no-open-html \
   --file long_job.sas \
   --run-timeout-seconds 7200 \
   --persistent \
@@ -1522,7 +1547,7 @@ Start with the first error in the terminal or the saved SAS log.
 | `No SAS process attached` with an encryption key error | Check the [three SAS encryption files](#first-sas-oda-login), your ODA region, and [Java setup](docs/JAVA_SETUP_TROUBLESHOOTING.md). |
 | A macro works on Windows but fails on ODA | Check the spelling and case of the filename. For a library with mixed-case names, try [full macro loading](#sas-macro-loading). |
 | A temporary table disappears | Use the same [persistent session](#files-saved-data-and-persistent-sessions) for both commands, or save the table in a permanent folder. |
-| The report is saved but the browser shows errors | Add `--no-open-html` and open the saved HTML file yourself. |
+| The report is saved but no browser opens | Open the file listed after `HTML output saved to`. Check your default app for `.html` files or follow the [browser setup guide](docs/RUNNER_CLI_PARITY.md#open-save-without-opening-or-diagnose). |
 | SAS runs out of space (exit `73`) | Reduce the size of temporary tables or free space in your SAS account before running again. |
 | The SAS session ended unexpectedly (exit `74`) | Check which outputs were saved before starting a new session. The runner won't automatically repeat the program. |
 
