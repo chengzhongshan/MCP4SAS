@@ -17,6 +17,8 @@ sub _macro_diagnostic {
         ($kind,$hint)=('recursive_macro_reference','Avoid a parameter or variable default that resolves to itself.');
     } elsif ($line=~/(?:macro variable|macro definition|macro .*?)(?:.*)(?:not found|does not exist|could not be deleted)/i) {
         ($kind,$hint)=('missing_macro_symbol','Check %SYMEXIST/%SYSMACEXIST or use the deletion statement NOWARN option for intentional no-ops.');
+    } elsif ($line=~/character operand.*%(?:EVAL|IF)\b.*numeric operand/i) {
+        ($kind,$hint)=('macro_expression','Check the resolved operands of %IF or %EVAL. For text containing operators, mask a literal with %str(|) or read a variable with %superq(name).');
     } elsif ($line=~/%(?:EVAL|SYSEVALF|SYSFUNC|SUBSTR|SCAN)\b|(?:positional|keyword|duplicate).*parameter/i) {
         ($kind,$hint)=('macro_expression','Check macro argument order/quoting and integer operands; use %SYSEVALF for decimal arithmetic.');
     }
@@ -34,6 +36,9 @@ sub summarize {
     if ($text =~ /=== SAS Log ===\r?\n(.*?)(?:\r?\n=== Output ===|\z)/s) {
         $text = $1;
     }
+    # SAS can wrap this SQL warning in the middle of the integrity message.
+    # Join only its aligned text, never a new log record or source line.
+    $text =~ s/^(WARNING: This CREATE TABLE statement [^\r\n]*?)[ \t]*\r?\n {9}(?=[a-z])/$1 /mg;
     my %seen;
     my $result = {warnings => [], data_quality => [], macro_diagnostics => []};
     for my $line (split /\r?\n/, $text) {
@@ -77,6 +82,9 @@ sub format_summary {
         my @lines = @{$result->{$kind}};
         splice @lines, 3 if @lines > 3;
         $text .= join('', map { "  $_\n" } @lines);
+        if (grep { /^WARNING: This CREATE TABLE statement recursively references the target table/i } @lines) {
+            $text .= "  Hint: Write the query result to a separate table and check it before replacing the input.\n";
+        }
     }
     if ($result->{macro_count}) {
         $text.="Macro diagnostics: $result->{macro_count}.\n";

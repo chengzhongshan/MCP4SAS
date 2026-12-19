@@ -8,6 +8,7 @@ MACRO_HINTS = [
     (r'apparent invocation of macro.*not resolved','unresolved_macro_invocation','Define or load the macro before invoking it; verify its source filename and macro name.'),
     (r'recursive reference.*(?:macro|text expression)|text expression.*recursive reference','recursive_macro_reference','Avoid a parameter or variable default that resolves to itself.'),
     (r'(?:macro variable|macro definition|macro .*?).*(?:not found|does not exist|could not be deleted)','missing_macro_symbol','Check %SYMEXIST/%SYSMACEXIST or use the deletion statement NOWARN option for intentional no-ops.'),
+    (r'character operand.*%(?:EVAL|IF)\b.*numeric operand','macro_expression','Check the resolved operands of %IF or %EVAL. For text containing operators, mask a literal with %str(|) or read a variable with %superq(name).'),
     (r'%(?:EVAL|SYSEVALF|SYSFUNC|SUBSTR|SCAN)\b|(?:positional|keyword|duplicate).*parameter','macro_expression','Check macro argument order/quoting and integer operands; use %SYSEVALF for decimal arithmetic.'),
 ]
 
@@ -18,7 +19,10 @@ def sas_log(text):
 def summarize(text):
     result = dict(warnings=[],data_quality=[],macro_diagnostics=[])
     seen = set()
-    for line in sas_log(text).splitlines():
+    # Rejoin SAS's indented SQL warning without including subsequent log records.
+    runtime = re.sub(r'^(WARNING: This CREATE TABLE statement [^\r\n]*?)[ \t]*\r?\n {9}(?=[a-z])',
+                     r'\1 ', sas_log(text), flags=re.M)
+    for line in runtime.splitlines():
         line = line.strip()
         if re.match(r'^ERROR:\s+Windows error code:\s*67 in hx_disk_access\b',line,re.I):
             if ('infrastructure',line) not in seen:
@@ -54,6 +58,9 @@ def format_summary(result):
     text = f"SAS diagnostics: {result['warning_count']} warning(s), {result['data_quality_count']} data-quality diagnostic(s).\n"
     for kind in ('warnings','data_quality'):
         text += ''.join(f'  {line}\n' for line in result[kind][:3])
+        if any(line.lower().startswith('warning: this create table statement recursively references the target table')
+               for line in result[kind][:3]):
+            text += '  Hint: Write the query result to a separate table and check it before replacing the input.\n'
     if result['macro_count']:
         text += f"Macro diagnostics: {result['macro_count']}.\n"
         text += ''.join(f"  {item['message']}\n  Hint: {item['hint']}\n" for item in result['macro_diagnostics'][:3])

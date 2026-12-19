@@ -10,32 +10,36 @@ use lib $Bin, "$Bin/../../MCPDeps";
 use Getopt::Long qw(GetOptions);
 use IO::Socket::INET;
 use JSON::PP;
-use Mojo::UserAgent;
 use SAS_ODA_Macro_Work;
+use SAS_Macro_Cases;
 use SAS_Sample_Audit;
 use Time::HiRes qw(time sleep);
 
-my ($out, $library, $config, $only, $live);
+my ($out, $library, $config, $only, $live, $audit_only);
 my $batch_size;
 my $round = 1;
 my $profile = 'winlocal';
 GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
-    'round=i' => \$round, 'target=s' => \$profile)
+    'round=i' => \$round, 'target=s' => \$profile, 'audit-only' => \$audit_only)
     or die "Invalid options\n";
-$batch_size //= (5, 5, 25, 20, 20, 20, 20, 20, 20, 20)[$round-1];
+$batch_size //= $round == 3 ? 25 : $round <= 2 ? 5 : 20;
 my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl
     cases_online_samples_round2.pl cases_online_samples_round3.pl cases_online_samples_round4.pl
-    cases_online_samples_round5.pl cases_online_samples_round6.pl cases_online_samples_round7.pl);
-die "Usage: perl tests/macro_library50/run_live.pl --live --out NEW_DIR [--target winlocal|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..10] [--only ID,ID] [--batch-size N]\n"
-    unless $live && $out && ($batch_size // 0) > 0 && $round >= 1 && $round <= @catalog_files
-        && ($profile eq 'winlocal' || $profile eq 'oda');
+    cases_online_samples_round5.pl cases_online_samples_round6.pl cases_online_samples_round7.pl
+    cases_round11.pl);
+my $macro_round = $round <= 3 || $round == 11;
+my $windows = $profile eq 'winlocal' || $profile eq 'winlocal_com';
+die "Usage: perl tests/macro_library50/run_live.pl (--audit-only [--out NEW_DIR] | --live --out NEW_DIR) [--target winlocal|winlocal_com|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..11] [--only ID,ID] [--batch-size N]\n"
+    unless (($audit_only && !$live) || ($live && $out && !$audit_only))
+        && $batch_size > 0 && $round >= 1 && $round <= @catalog_files
+        && ($windows || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
-    if $profile eq 'winlocal' && (!$config || ($round < 4 && !$library));
-die "SAS OnDemand requires --library for the macro rounds 1 through 3\n"
-    if $profile eq 'oda' && $round < 4 && !$library;
+    if $live && $windows && (!$config || ($macro_round && !$library));
+die "SAS OnDemand requires --library for the macro rounds 1 through 3 and 11\n"
+    if $live && !$windows && $macro_round && !$library;
 die "The self-contained SAS OnDemand rounds 4 through 10 do not require --library\n"
-    if $profile eq 'oda' && $round >= 4 && $library;
+    if !$windows && !$macro_round && $library;
 
 my $repo = abs_path("$Bin/../..");
 my @catalogs;
@@ -49,7 +53,8 @@ my %seen;
 my $sample_audit;
 if ($round >= 4) {
     $sample_audit = SAS_Sample_Audit::check_cases($repo, sas_path($repo), $cases, \@catalogs);
-} else {
+}
+if ($macro_round) {
     my %primary = map { lc($_->{macro}) => 1 } @$cases;
     my $historical_pattern = '(' . join('|', sort keys %primary) . ')';
     open my $prior, '-|', 'git', '-C', sas_path($repo), 'grep', '-oihwIE', $historical_pattern,
@@ -62,23 +67,41 @@ if ($round >= 4) {
     die "Could not audit the historical test corpus\n" if $? != 0 && $? != 256;
     for my $catalog (@catalogs) {
         $seen{$_} = 1 for grep { $primary{$_} } map { lc $_->{macro} } @$catalog;
+        if ($round == 11) {
+            for my $case (@$catalog) {
+                $seen{$_} = 1 for grep { $primary{$_} } map { lc } @{$case->{helpers} || []};
+            }
+        }
     }
     # ML42 through ML44 add new inputs and file export to the earlier pivot coverage.
     my @unexpected = grep { $round != 1 || $_ ne 'longdsd2matlabmatrix' } sort keys %seen;
     die "Review newly discovered historical macro coverage: @unexpected\n" if @unexpected;
 }
 
-my %available = map { $_->{id} => 1 } @$cases;
-my %selected = $only ? map { $_ => 1 } split /,/, $only : %available;
-die "Unknown case ID: $_\n" for grep { !$available{$_} } keys %selected;
+my (%available, %selected);
+for my $case (@$cases) {
+    die "Duplicate case ID $case->{id}\n" if $available{$case->{id}}++;
+}
+for my $id (defined $only ? split(/,/, $only, -1) : keys %available) {
+    $id =~ s/^\s+|\s+$//g;
+    die "Unknown case ID: $id\n" unless $available{$id};
+    die "Duplicate case ID: $id\n" if $selected{$id}++;
+}
 my @selected = grep { $selected{$_->{id}} } @$cases;
 die "No cases selected\n" unless @selected;
+if ($audit_only) {
+    print JSON::PP->new->canonical->pretty->encode({
+        round => $round, selected => scalar @selected, audit => $sample_audit,
+        historical_primary_macros => [sort keys %seen] });
+    exit 0 unless $out;
+}
 
+require Mojo::UserAgent if $live;
 my $cfg = $config ? abs_path($config) : undef;
 my $macros = $library ? abs_path($library) : undef;
 die "SASPy configuration file must exist\n" if $config && (!$cfg || !-f $cfg);
 die "SAS macro directory must exist\n" if $library && (!$macros || !-d $macros);
-my $oda_library = $profile eq 'oda' && $macros ? SAS_ODA_Macro_Work::library_index($macros) : undef;
+my $oda_library = $live && !$windows && $macros ? SAS_ODA_Macro_Work::library_index($macros) : undef;
 my $target = File::Spec->file_name_is_absolute($out) || $out =~ m{^[A-Za-z]:[/\\]}
     ? $out : File::Spec->rel2abs($out);
 mkdir $target or die "Output directory must be new: $target: $!\n";
@@ -122,6 +145,7 @@ sub macro_loaded_from_library {
 for my $case (@selected) {
     save("$target/$case->{id}.sas", $case->{source});
 }
+exit 0 if $audit_only;
 
 my $listener = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 1) or die $!;
 my $port = $listener->sockport;
@@ -197,7 +221,7 @@ for my $batch (@batches) {
     my $label = @$batch == 1 ? $batch->[0]{id} : "$batch->[0]{id}-$batch->[-1]{id}";
     # An explicit SAS HOME is exercised separately as it changes file paths.
     my $stage;
-    if ($batch->[0]{local_home} && $profile eq 'winlocal') {
+    if ($batch->[0]{local_home} && $windows) {
         $stage = "$target/$label staging";
         make_path($stage);
         save("$stage/mcp-library-owner.txt", "MCP4SAS validation staging\n");
@@ -227,7 +251,7 @@ for my $batch (@batches) {
         run_timeout_seconds => $submission_timeout, persistent => 'false', output_file => sas_path($out_log));
     $arguments{saspy_cfgfile} = $cfg_path if defined $cfg_path;
     $arguments{oda_macro_loading} = 'none' if $oda_library;
-    $arguments{local_sas_macro_dir} = $library_win if defined $library_win && $profile eq 'winlocal';
+    $arguments{local_sas_macro_dir} = $library_win if defined $library_win && $windows;
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
     my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
@@ -249,16 +273,21 @@ for my $batch (@batches) {
     $runtime =~ s{\\}{/}g;
     my ($work_path) = $runtime =~ /^MCP4SAS_AUTOCALL_WORK=(\/[^\r\n]+?)\s*$/m;
     my $logged_library = $oda_library ? $work_path : $library_win;
-    my @errors = $runtime =~ /^(ERROR(?: +\d+-\d+)?:[^\r\n]*)/mg;
+    my $evidence = SAS_Macro_Cases::batch_evidence($response, $runtime, $batch);
+    my @errors = @{$evidence->{errors}};
     my $elapsed = 0 + sprintf('%.2f', time - $started);
+    # MAUTOLOCDISPLAY reports the first load once per SAS session.
+    my %loaded;
     for my $case (@$batch) {
         my $id = $case->{id};
         my @not_found;
         for my $macro (grep { length } $case->{macro}, @{$case->{helpers} || []}) {
-            push @not_found, $macro unless defined $logged_library
-                && macro_loaded_from_library($runtime, $logged_library, $macro);
+            $loaded{$macro} //= defined $logged_library
+                && macro_loaded_from_library($runtime, $logged_library, $macro) ? 1 : 0;
+            push @not_found, $macro unless $loaded{$macro};
         }
-        my $completed = $runtime =~ /^MCP4SAS_LIBRARY_PASS=\Q$id\E\s*$/m;
+        my $marker_count = $evidence->{count}{$id} // 0;
+        my $completed = $marker_count == 1;
         my $file_check = 1;
         if ($stage) {
             my $matrix = read_file("$stage/matrix.tab");
@@ -268,15 +297,17 @@ for my $batch (@batches) {
         } elsif ($case->{local_home}) {
             $file_check = $runtime =~ /^MCP4SAS_ODA_EXPORT_PASS=\Q$id\E\s*$/m;
         }
-        my $pass = $completed && !@not_found && $file_check;
+        my $pass = $evidence->{clean} && $completed && !@not_found && $file_check;
         my $status = $pass ? 'pass' : $runtime =~ /^ERROR: MCP4SAS_LIBRARY_FAIL=\Q$id\E\b/m ? 'assertion_failed' : 'unverified';
         push @results, { id => $id, title => $case->{title}, macro => $case->{macro},
             status => $status, submission => $label, elapsed_seconds => $elapsed,
             terminal => $state->{status} // 'UNKNOWN', missing_provenance => \@not_found,
             source_sha256 => sha256_hex($case->{source}), job_polls => $polls,
+            marker_count => $marker_count, sas_errors => scalar @errors, exit_code => $state->{exit_code},
+            unexpected_markers => $evidence->{unexpected},
             expected_sha256 => sha256_hex($case->{expected}),
             input_mode => $file_submission ? 'file' : 'inline',
-            ($round >= 4 ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
+            (!$macro_round ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
             ($case->{local_home} ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }

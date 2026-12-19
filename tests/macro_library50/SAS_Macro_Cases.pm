@@ -3,6 +3,22 @@ package SAS_Macro_Cases;
 use strict;
 use warnings;
 
+# Only trust records from the runtime section, never echoed source or a
+# success marker printed before another case aborted this submission.
+sub batch_evidence {
+    my ($response, $runtime, $batch) = @_;
+    my $state = $response->{structuredContent} || {};
+    my %expected = map { $_->{id} => 1 } @$batch;
+    my %count;
+    $count{$_}++ for $runtime =~ /^MCP4SAS_LIBRARY_PASS=([^\s]+)[ \t]*\r?$/mg;
+    my @errors = $runtime =~ /^[ \t]*(ERROR(?: +\d+-\d+)?:[^\r\n]*)/mgi;
+    my @unexpected = sort grep { !$expected{$_} } keys %count;
+    my $clean = !$response->{isError} && ($state->{status} // '') eq 'COMPLETE'
+        && ($state->{exit_code} // '') eq '0' && !@errors && !@unexpected
+        && !grep { ($count{$_} // 0) != 1 } keys %expected;
+    return { clean => $clean ? 1 : 0, errors => \@errors, count => \%count, unexpected => \@unexpected };
+}
+
 sub catalog {
     my ($first) = @_;
     my @cases;

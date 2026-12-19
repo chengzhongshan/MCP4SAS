@@ -288,3 +288,79 @@ For Windows SAS, use the Round 4 command with `--round 10`. Add
 `--only ML3601,ML3602` to replay a subset with a new output directory. The
 [round 10 results](results_round10.json) record the book references, source and
 expectation hashes, and verified runtime assertions for both backends.
+
+## Round 11
+
+[ML4101–ML4600](cases_round11.pl) exercise 25 macros from a local SAS autocall
+library. Each macro has four input patterns and five variants per pattern.
+The Perl generator supplies synthetic data and calculates the expected results.
+The SAS programs call the macros by name. The macro implementations stay in
+the local library.
+
+| Cases | What the checks cover |
+| --- | --- |
+| ML4101–ML4200 | Recover beta parameters, expand stepped ranges, quote delimiters, inspect open datasets and validate V7 names |
+| ML4201–ML4300 | Rename columns and tables, preserve excluded keys, form cross products and split numeric groups |
+| ML4301–ML4400 | Partition wide tables, filter rows and columns, complete a sparse grid, transpose long labels and check square vertices |
+| ML4401–ML4500 | Recover regression coefficients, compare residuals, check percentile ties and missing values, sample columns and verify group summaries |
+| ML4501–ML4600 | Check bin boundaries, split and recombine synthetic binary pairs and verify shuffled values and their original keys |
+
+### Inspect the programs without SAS
+
+In Cygwin Bash, run these commands from the repository root. The second
+command writes all 500 standalone test files to a new folder. Omit `--out`
+to print only the audit. Prior cases are read for comparison and never
+submitted. The audit removes comments, case labels and the shared assertion
+wrapper before comparing the executable code.
+
+```bash
+perl tests/macro_library50/test_round11.pl
+perl tests/macro_library50/run_live.pl --round 11 --audit-only \
+  --out "SAS_Output_macro11_sources_$(date +%Y%m%d_%H%M%S)"
+```
+
+### Run through the Perl MCP server on Windows
+
+Use your Windows SAS installation, a native Windows Python with SASPy and
+pywin32, and the autocall files listed in [the run report](results_round11.json).
+Change the two local paths below to match your installation. The harness starts
+its own loopback `server.pl`. No SAS OnDemand login is needed.
+
+```bash
+export PIPELINE_PYTHON_BIN="$(cygpath -am "$USERPROFILE/anaconda3/python.exe")"
+library="$(cygpath -au 'H:/path/to/SAS-Useful-Codes/Macros')"
+perl tests/macro_library50/run_live.pl --live --round 11 \
+  --target winlocal_com --config install/sascfg_windows_local_com.py \
+  --library "$library" --out "SAS_Output_macro11_$(date +%Y%m%d_%H%M%S)"
+```
+
+To inspect a single test, add `--only ML4141 --batch-size 1` and use a new
+output folder. See `ML4141.sas` for the generated program, `ML4141.log` for
+the SAS log, `ML4141.mcp.json` for the server response and `results.json` for
+the verdict. The live suite alternates file and inline submissions. A pass
+requires one runtime marker per case, a clean completed job, and SAS log
+evidence that the requested macros and helpers came from the supplied library.
+
+### Verified Windows results
+
+On 19 December 2026, all 500 cases passed in 25 jobs with 260 programs
+submitted from files and 240 as inline code. The jobs took 482 seconds in
+total. The audit found no matching programs among 4,100 prior catalog cases
+and 5,609 tracked SAS files. The 25 primary macro names were also new to the
+test inventory. The [report](results_round11.json) records the source and
+expected-value hashes, the 30 macro and helper file hashes, and each job's
+timing and status. It contains no library definitions or raw logs.
+
+- The pilot showed that SAS interpreted the separators `|`, `+` and `~` as
+  operators in a macro condition. The tests now mask these literal arguments
+  with `%str`. MCP4SAS explains the quoting options in its error summary.
+- The final run had zero SAS errors. `filter_longform_dsd4matrix` and
+  `sparse_mut_tb2full_long_tb` each issued 20 warnings about replacing a table
+  while reading from it. All checked cells matched the expected results.
+  For production data, write to a separate table and verify it first.
+- `quantile4dsd` and `geno2allelecolumns` each produced 20 type conversion notes.
+  The tests verify the resulting values. The original macro files were unchanged.
+
+GitHub Actions checks the generator, recorded results and duplicate detection
+offline. Reproducing the live run requires the matching autocall files and
+a licensed SAS installation.

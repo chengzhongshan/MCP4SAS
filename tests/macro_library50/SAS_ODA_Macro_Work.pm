@@ -13,8 +13,12 @@ sub library_index {
         next unless $name =~ /^([a-z_][a-z0-9_]*)\.sas$/i;
         my $key = lc $1;
         my $path = File::Spec->catfile($root, $name);
-        next unless -f $path;
-        die "Ambiguous autocall filename for $key in $root\n" if exists $paths{$key};
+        # Avoid a file metadata request for every unused macro on a shared drive.
+        # Resolve case collisions now, and check other files only on demand.
+        if (exists $paths{$key}) {
+            next unless -f $path;
+            die "Ambiguous autocall filename for $key in $root\n" if -f $paths{$key};
+        }
         $paths{$key} = $path;
     }
     closedir $dir;
@@ -28,7 +32,8 @@ sub sources_for_cases {
     while (@pending) {
         my $macro = shift @pending;
         next if exists $sources{$macro};
-        my $path = $library->{$macro} or die "Missing required autocall source $macro.sas\n";
+        my $path = $library->{$macro};
+        die "Missing required autocall source $macro.sas\n" unless defined $path && -f $path;
         open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
         my $text = do { local $/; <$fh> // '' };
         close $fh or die "Cannot close $path: $!\n";
