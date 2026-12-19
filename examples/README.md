@@ -12,8 +12,8 @@ The live checks use your configured SAS ODA credentials. The GTEx example
 also requires outbound HTTPS from SAS ODA to the public GTEx API.
 
 ```bash
-SAS_ODA_AUTOLOAD_MACROS=0 OPEN_RESULT=0 \
-  perl run_sas_codes_or_files_in_ODA.pl --file examples/gtex_eqtl.sas \
+SAS_ODA_AUTOLOAD_MACROS=0 \
+  perl run_sas_codes_or_files_in_ODA.pl --open-html --file examples/gtex_eqtl.sas \
   --output-prefix SAS_Output_gtex --run-timeout-seconds 180
 
 perl tests/run_live_examples.pl --live
@@ -24,8 +24,8 @@ perl MCPDeps/test_sas_log_and_labels.pl
 <summary>Python alternative</summary>
 
 ```bash
-SAS_ODA_AUTOLOAD_MACROS=0 OPEN_RESULT=0 \
-  python run_sas_codes_or_files_in_ODA.py --file examples/gtex_eqtl.sas \
+SAS_ODA_AUTOLOAD_MACROS=0 \
+  python run_sas_codes_or_files_in_ODA.py --open-html --file examples/gtex_eqtl.sas \
   --output-prefix SAS_Output_gtex --run-timeout-seconds 180
 
 python tests/run_live_examples.py --live

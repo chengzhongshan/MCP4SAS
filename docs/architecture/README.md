@@ -24,7 +24,7 @@ Without an AI agent, call either CLI runner directly. For example, after the
 Python environment has been installed and activated:
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --file test.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summary.sas
 python examples/poc/run_example.py --case clustergram
 ```
 

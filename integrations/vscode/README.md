@@ -71,17 +71,20 @@ processes, setup asks you to close them rather than terminating them to replace
 DLLs. Installer output is saved under `local/install-logs/` in the project.
 Failures show the exit code, log path and the last log lines in MCP4SAS Output.
 
-From a terminal in that folder:
+In the Command Palette, choose **MCP4SAS: Open MCP4SAS Runtime Terminal**.
+From the folder containing `server.pl`, run either command below. Keep
+`--open-html` to open the report in your browser. This terminal sets
+`OPEN_RESULT=0`, so omitting the flag leaves the report closed.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl --code 'proc print data=sashelp.class; run;'
+perl run_sas_codes_or_files_in_ODA.pl --open-html --code 'proc print data=sashelp.class; run;'
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class; run;'
+python run_sas_codes_or_files_in_ODA.py --open-html --code 'proc print data=sashelp.class; run;'
 ```
 
 </details>

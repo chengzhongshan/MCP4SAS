@@ -11,15 +11,17 @@ Java, the three SAS encryption JARs, your private SAS account and network access
 on outbound TCP 8591. Local SAS requires its own licensed installation.
 
 **Already installed through the Windows VS Code extension?** In the Cygwin
-terminal, from your MCP4SAS folder, use the matching Python runner directly:
+terminal, open the folder that contains `server.pl`. The first command opens
+the summary in your browser. The second saves the clustergram example for
+review.
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --file test.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --file examples/basic_summary.sas
 python examples/poc/run_example.py --case clustergram
 ```
 
 Normal terminal output matches the Perl runner's compact result messages.
-For example, `python run_sas_codes_or_files_in_ODA.py --code
+For example, `python run_sas_codes_or_files_in_ODA.py --open-html --code
 "%macroparas(macrorgx=GTEx);proc print;run;"` reports the saved HTML and full SAS
 log paths and completion status. The original macro's styled HTML is retained.
 Add `--print-sas-log` to print the complete report in the terminal; `--json`
@@ -82,38 +84,31 @@ precedence, so established private SASPy profiles can still be used.
 
 ## Run SAS without an AI agent
 
+Try the first command as written. For the file examples, replace `analysis.sas`
+and `/path/to/my/Macros` with your own paths.
+
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class; run;'
-python run_sas_codes_or_files_in_ODA.py --file analysis.sas
-python run_sas_codes_or_files_in_ODA.py --file analysis.sas --macro-dir /path/to/my/Macros
+python run_sas_codes_or_files_in_ODA.py --open-html --code 'proc print data=sashelp.class; run;'
+python run_sas_codes_or_files_in_ODA.py --open-html --file analysis.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --file analysis.sas --macro-dir /path/to/my/Macros
 ```
 
-For direct CLI runs, the runner requests opening saved HTML in the system's
-associated application. Firefox is not required. Windows uses its file
-association; Cygwin first tries `cygstart`, then a checked Windows PowerShell
-fallback with a converted Windows path. macOS uses `/usr/bin/open`; Linux tries
-`xdg-open`. The same standard-library helper is used by the Perl runner.
+Keep `--open-html` to open the saved report in your default browser. This
+overrides `OPEN_RESULT=0` in the VS Code **MCP4SAS Runtime** terminal.
+Use `--no-open-html` to save the file for later, or `--no-html-info` to skip
+saving it. Background MCP jobs and Python's `--json` mode keep the browser
+closed.
 
-Use `--no-open-html` to keep the HTML without opening it, or `--open-html` to
-request opening even when `OPEN_RESULT=0`. Without either flag, `OPEN_RESULT=0`,
-`false`, `no`, or `off` disables opening. Background MCP jobs and explicit
-`--json` calls remain noninteractive. `--no-html-info` suppresses saving the
-returned HTML, which is different from keeping the HTML with `--no-open-html`.
-The text report contains the SAS log and an output path instead of HTML markup.
+If the report stays closed, open the file listed after `HTML output saved to`.
+To check whether your computer can launch a browser, run this command.
+It does not start SAS or open a window.
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code 'proc print data=sashelp.class; run;' --open-html
-python run_sas_codes_or_files_in_ODA.py --file analysis.sas --no-open-html
 python MCPDeps/result_browser.py --check
 ```
 
-The diagnostic reports launcher availability without submitting SAS or opening
-a window. A successful launch request does not verify a visible window. If
-opening fails, the HTML stays available and the runner prints a warning with
-its path. Check the default application for `.html` files and run from a local
-interactive desktop. A remote SSH/container/agent session cannot be assumed to
-open a browser on your own computer. See the [parameter comparison and browser
-investigation](../docs/RUNNER_CLI_PARITY.md).
+See the [browser troubleshooting guide](../docs/RUNNER_CLI_PARITY.md#open-save-without-opening-or-diagnose)
+for the Windows, Cygwin, macOS and Linux launchers.
 
 Local `%include` files, called local macros and their dependencies are inspected
 recursively. The runtime uploads required source/data files, rewrites their
@@ -164,8 +159,8 @@ against the chosen target; software detection alone does not verify SAS access.
 To reuse WORK tables and macro definitions:
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --session-id my_analysis --file prepare.sas
-python run_sas_codes_or_files_in_ODA.py --session-id my_analysis --file plot.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --session-id my_analysis --file prepare.sas
+python run_sas_codes_or_files_in_ODA.py --open-html --session-id my_analysis --file plot.sas
 python run_sas_codes_or_files_in_ODA.py --session-id my_analysis --kill-saspy-sessions
 ```
 
@@ -179,7 +174,7 @@ profile or one of the tracked examples. Local Windows COM requires the SAS COM
 components and `pywin32`, but no ODA account or Java encryption JARs:
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --saspy-cfgname winlocal_com --saspy-cfgfile install/sascfg_windows_local_com.py --dir4local_sas_home ./local_sas_home --code 'proc print data=sashelp.class;run;'
+python run_sas_codes_or_files_in_ODA.py --open-html --saspy-cfgname winlocal_com --saspy-cfgfile install/sascfg_windows_local_com.py --dir4local_sas_home ./local_sas_home --code 'proc print data=sashelp.class;run;'
 ```
 
 Local Linux SAS can use `--saspy-cfgname linuxlocal --saspy-cfgfile

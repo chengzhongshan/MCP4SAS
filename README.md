@@ -52,8 +52,9 @@ paste this request into **Copilot or Codex chat**.
 After a manual installation, use [Cygwin, macOS Terminal, or Linux Bash](#quick-start)
 with your SAS connection selected. You don't need to start an MCP server.
 
-Use `--open-html` with either the Perl or Python runner to open the saved
-report in your default browser. Use `--no-open-html` to save it for later.
+**Keep `--open-html` in the command you choose.** It opens the saved report
+in your default browser. The **MCP4SAS Runtime** terminal in VS Code sets
+`OPEN_RESULT=0`, so without the flag the report stays closed.
 
 ```bash
 perl run_sas_codes_or_files_in_ODA.pl --open-html \
@@ -262,10 +263,10 @@ The option `--dir4local_sas_home` makes `~` refer to that folder in file
 commands and quoted SAS paths.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
   --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
   --dir4local_sas_home ./local_sas_home \
-  --run-timeout-seconds 120 --open-html
+  --run-timeout-seconds 120
 ```
 
 To try a file transfer, put `example.csv` in the project folder.
@@ -301,24 +302,24 @@ runner, SAS profile, and session name for both commands. This works with
 `oda`, `linuxlocal`, and `winlocal`.
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
   --code 'data a; set sashelp.class(obs=5); run;' \
   --persistent --session-id demo --run-timeout-seconds 120
-perl run_sas_codes_or_files_in_ODA.pl \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
   --code 'proc print data=work.a; run;' \
-  --persistent --session-id demo --run-timeout-seconds 120 --open-html
+  --persistent --session-id demo --run-timeout-seconds 120
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py \
+python run_sas_codes_or_files_in_ODA.py --open-html \
   --code 'data a; set sashelp.class(obs=5); run;' \
   --persistent --session-id demo --run-timeout-seconds 120
-python run_sas_codes_or_files_in_ODA.py \
+python run_sas_codes_or_files_in_ODA.py --open-html \
   --code 'proc print data=work.a; run;' \
-  --persistent --session-id demo --run-timeout-seconds 120 --open-html
+  --persistent --session-id demo --run-timeout-seconds 120
 ```
 
 </details>
@@ -723,8 +724,8 @@ export SASPY_CFGNAME=winlocal
 export SAS_ODA_AUTOLOAD_MACROS=0
 perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
 
-perl run_sas_codes_or_files_in_ODA.pl \
-  --open-html --code 'proc print data=sashelp.class(obs=5); run;' \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
+  --code 'proc print data=sashelp.class(obs=5); run;' \
   --output-prefix "SAS_Output_RandID_winlocal_$(date +%Y%m%d_%H%M%S)"
 ```
 
@@ -901,14 +902,14 @@ Use the **same terminal** where you selected your SAS connection. These
 commands run SAS directly from the MCP4SAS folder. In PowerShell, follow
 the [Windows Python example](#windows-powershell-with-python).
 
-**Choose how to view the report.** Both runners normally open HTML results
-automatically. These options override the `OPEN_RESULT` setting for one run.
+**Open the report in your browser.** The Perl and Python examples use
+`--open-html` so you can see the results as soon as SAS finishes. Without
+the flag, your terminal's `OPEN_RESULT` setting controls whether the report
+opens. For a batch job or an SSH session, use `--no-open-html` to save the
+report for later.
 
-- `--open-html` asks your computer to open the saved report, even if you set `OPEN_RESULT=0`.
-- `--no-open-html` saves the same report without opening a window. This is useful for batch jobs or SSH sessions.
-
-These options apply when SAS produces a report. A program that only creates
-a table may return just a log. Python's `--json` mode keeps the browser closed.
+A program that only creates a table may return just a log. Python's `--json`
+mode keeps the browser closed.
 
 **Run a few lines.** In Bash, use `--code` to print the first five rows of
 `SASHELP.CLASS` and open the report.
@@ -1002,7 +1003,7 @@ limit to the whole run. Python applies it to each operation. To remove the
 runner's time limit, use `--no-run-timeout`.
 
 ```bash
-./run_sas_codes_or_files_in_ODA.pl --no-open-html \
+./run_sas_codes_or_files_in_ODA.pl --open-html \
   --file long_job.sas \
   --run-timeout-seconds 7200 \
   --persistent \
@@ -1013,7 +1014,7 @@ runner's time limit, use `--no-run-timeout`.
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --no-open-html \
+python run_sas_codes_or_files_in_ODA.py --open-html \
   --file long_job.sas \
   --run-timeout-seconds 7200 \
   --persistent \
@@ -1229,14 +1230,14 @@ Use `%macroparas` to read matching macros and their demos without running the
 demos. This example searches your library for `GTEx` and opens an HTML report.
 
 ```bash
-./run_sas_codes_or_files_in_ODA.pl --code '%macroparas(macrorgx=GTEx);' --persistent --session-id mc --open-html
+./run_sas_codes_or_files_in_ODA.pl --open-html --code '%macroparas(macrorgx=GTEx);' --persistent --session-id mc
 ```
 
 <details>
 <summary>Python alternative</summary>
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --code '%macroparas(macrorgx=GTEx);' --persistent --session-id python_catalog --open-html
+python run_sas_codes_or_files_in_ODA.py --open-html --code '%macroparas(macrorgx=GTEx);' --persistent --session-id python_catalog
 ```
 
 </details>
@@ -1547,7 +1548,7 @@ Start with the first error in the terminal or the saved SAS log.
 | `No SAS process attached` with an encryption key error | Check the [three SAS encryption files](#first-sas-oda-login), your ODA region, and [Java setup](docs/JAVA_SETUP_TROUBLESHOOTING.md). |
 | A macro works on Windows but fails on ODA | Check the spelling and case of the filename. For a library with mixed-case names, try [full macro loading](#sas-macro-loading). |
 | A temporary table disappears | Use the same [persistent session](#files-saved-data-and-persistent-sessions) for both commands, or save the table in a permanent folder. |
-| The report is saved but no browser opens | Open the file listed after `HTML output saved to`. Check your default app for `.html` files or follow the [browser setup guide](docs/RUNNER_CLI_PARITY.md#open-save-without-opening-or-diagnose). |
+| The report is saved but no browser opens | Open the file listed after `HTML output saved to`. Include `--open-html` on your next run. If the browser still stays closed, see the [browser setup guide](docs/RUNNER_CLI_PARITY.md#open-save-without-opening-or-diagnose). |
 | SAS runs out of space (exit `73`) | Reduce the size of temporary tables or free space in your SAS account before running again. |
 | The SAS session ended unexpectedly (exit `74`) | Check which outputs were saved before starting a new session. The runner won't automatically repeat the program. |
 

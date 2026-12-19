@@ -52,7 +52,7 @@ their normal SAS session lifetime.
 After selecting your working Windows Python and `winlocal` configuration:
 
 ```bash
-perl run_sas_codes_or_files_in_ODA.pl \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
   --dir4local_sas_home 'E:/SAS files' \
   --output-prefix SAS_Output_RandID_local_demo \
   --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;'
@@ -87,7 +87,7 @@ export SASPY_LOCAL_SAS_ENCODING=utf-8
 export SAS_ODA_AUTOLOAD_MACROS=0
 
 perl run_sas_codes_or_files_in_ODA.pl --check-saspy-connection-only
-perl run_sas_codes_or_files_in_ODA.pl \
+perl run_sas_codes_or_files_in_ODA.pl --open-html \
   --dir4local_sas_home "$PWD/local_sas_home" \
   --code 'libname saved "~"; data saved.class; set sashelp.class(obs=5); run; proc print data=saved.class; run;' \
   --output-prefix SAS_Output_RandID_linuxlocal \

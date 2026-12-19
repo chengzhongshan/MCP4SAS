@@ -105,7 +105,7 @@ After the separate Python setup, run native Windows SAS COM without Cygwin:
 
 ```powershell
 ./MCP4SAS_Use_Python/.venv/Scripts/Activate.ps1
-python run_sas_codes_or_files_in_ODA.py --saspy-cfgname winlocal_com --saspy-cfgfile install/sascfg_windows_local_com.py --code 'proc print data=sashelp.class; run;'
+python run_sas_codes_or_files_in_ODA.py --open-html --saspy-cfgname winlocal_com --saspy-cfgfile install/sascfg_windows_local_com.py --code 'proc print data=sashelp.class; run;'
 ```
 
 For SAS ODA, choose `--saspy-cfgname oda` and use its configured Java, licensed

@@ -107,9 +107,9 @@ the relay without a recoverable response. There is no blind timeout replay.
 Once it is safe to submit, from the installed project folder:
 
 ```bash
-python run_sas_codes_or_files_in_ODA.py --file analysis.sas --saspy-cfgname oda
+python run_sas_codes_or_files_in_ODA.py --open-html --file analysis.sas --saspy-cfgname oda
 # Equivalent Perl entry point:
-perl run_sas_codes_or_files_in_ODA.pl --file analysis.sas --saspy-cfgname oda
+perl run_sas_codes_or_files_in_ODA.pl --open-html --file analysis.sas --saspy-cfgname oda
 ```
 
 Use the same configured SASPy profile/configuration as the intended VS Code
