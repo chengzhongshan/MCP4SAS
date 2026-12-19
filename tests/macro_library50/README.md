@@ -341,7 +341,75 @@ the verdict. The live suite alternates file and inline submissions. A pass
 requires one runtime marker per case, a clean completed job, and SAS log
 evidence that the requested macros and helpers came from the supplied library.
 
-### Verified Windows results
+### Run the same cases on both SAS systems
+
+Use Cygwin Bash in the repository root. Keep the `library` variable from
+the previous example. Choose a Windows Python with SASPy and pywin32 for
+local SAS, and a Python configured for SAS OnDemand for the remote run.
+Set `oda_cfg` to your private SASPy configuration file.
+
+**Before using OnDemand**, check that you can send the selected macros and
+helpers to your SAS account. The harness writes them to the session's
+temporary WORK folder with lowercase filenames and checks which files SAS
+loaded. It leaves your permanent `~/Macros` library alone. Keep the output
+directories private. The submitted programs can contain the macro sources.
+
+```bash
+win_python="$(cygpath -am MCP4SAS_Use_Python/.venv/Scripts/python.exe)"
+oda_python="$(cygpath -am "$USERPROFILE/anaconda3/python.exe")"
+oda_cfg="sascfg_personal.py"
+stamp="$(date +%Y%m%d_%H%M%S)"
+
+for runner in perl-mcp python-files python-script; do
+  case "$runner" in
+    perl-mcp)      batch=20 ;;
+    python-files)  batch=40 ;;
+    python-script) batch=30 ;;
+  esac
+  common=(--live --round 11 --runner "$runner" --library "$library" --batch-size "$batch")
+  PIPELINE_PYTHON_BIN="$win_python" perl tests/macro_library50/run_live.pl "${common[@]}" \
+    --target winlocal_com --config install/sascfg_windows_local_com.py \
+    --out "SAS_Output_${stamp}_${runner}_win" || break
+  PIPELINE_PYTHON_BIN="$oda_python" perl tests/macro_library50/run_live.pl "${common[@]}" \
+    --target oda --config "$oda_cfg" --out "SAS_Output_${stamp}_${runner}_oda" || break
+done
+```
+
+`perl-mcp` starts the Perl MCP server. The other choices invoke
+`run_sas_codes_or_files_in_ODA.py` and `run_sas_codes_or_script_in_ODA.py`
+directly. They share the same Python implementation. Each alternates
+`--file` with `--code -` (standard input) and saves HTML without opening
+browser tabs. Look in each batch directory for `result.json`,
+`output.html.info.txt` and `output.html.run.status.json`.
+
+To compare complete runs, pass one or more result directories to the command
+below. It checks the 30 library files, all 500 programs, expected results,
+runtime markers and job status against the original Windows run. It also
+checks the submitted Python programs for unexpected changes or macro uploads.
+
+```bash
+perl tests/macro_library50/compare_round11.pl --library "$library" "SAS_Output_${stamp}_"*
+```
+
+### Verified results on 19 December 2026
+
+The [comparison report](results_round11_comparison.json) covers the same 500
+cases in each run. Each used 260 programs from files and 240 from inline
+code or standard input. All six runs finished with zero SAS errors.
+
+| Entry point | Windows SAS via COM | SAS OnDemand | Jobs per system |
+| --- | --- | --- | --- |
+| Perl MCP server | 500/500 | 500/500 | 25 |
+| Python `files` command | 500/500 | 500/500 | 13 |
+| Python `script` command | 500/500 | 500/500 | 17 |
+
+The report sums elapsed time once per job. Batch sizes differed and the
+Windows Python runs overlapped, so these times cannot establish which runner
+is faster. Each run logged the same 40 SQL warnings. Windows SAS also logged
+40 conversion notes per run. The OnDemand logs omitted SAS notes, so the
+report records those counts as `null`.
+
+### Original Windows MCP run
 
 On 19 December 2026, all 500 cases passed in 25 jobs with 260 programs
 submitted from files and 240 as inline code. The jobs took 482 seconds in
@@ -362,5 +430,5 @@ timing and status. It contains no library definitions or raw logs.
   The tests verify the resulting values. The original macro files were unchanged.
 
 GitHub Actions checks the generator, recorded results and duplicate detection
-offline. Reproducing the live run requires the matching autocall files and
-a licensed SAS installation.
+offline. Live tests require the matching autocall files and access to the
+selected SAS system.

@@ -1,6 +1,8 @@
 ﻿use strict;use warnings;use FindBin;use Test::More;
 use IPC::Open3 qw(open3);
 use Symbol qw(gensym);
+use File::Temp qw(tempdir);
+use JSON::PP qw(decode_json);
 use lib "$FindBin::Bin/../MCPDeps";
 use SAS_Source_Analysis;
 my $percent=q{%macro text; %let suffix=%str( %%); %mend; %actual_macro;};
@@ -57,4 +59,48 @@ my ($invalid_exit, $invalid_output) = dry_run('oda', 'unknown');
 isnt($invalid_exit, 0, 'unknown macro mode is rejected');
 like($invalid_output, qr/--oda-macro-loading must be targeted, full, or none/,
     'invalid mode lists all supported values');
+
+# The workflow sets PIPELINE_PYTHON_BIN. Keep Perl-only installations usable.
+SKIP: {
+    my $python = $ENV{PIPELINE_PYTHON_BIN};
+    skip 'Set PIPELINE_PYTHON_BIN to check the Python runners', 16 unless $python;
+    chdir "$FindBin::Bin/.." or die $!;
+    my $dir = tempdir('macro-policy-XXXXXX', DIR => '.', CLEANUP => 1);
+    for my $pair (['setup.sas', '%nested();'], ['nested.sas', '%macro nested; %mend;'],
+                  ['caller.sas', '%include "setup.sas"; %provided_by_session();']) {
+        open my $fh, '>', "$dir/$pair->[0]" or die $!;
+        print {$fh} $pair->[1];
+        close $fh or die $!;
+    }
+    local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '1';
+    for my $entry (qw(files script)) {
+        my $invoke = sub {
+            my ($profile, $mode) = @_;
+            my $stderr = gensym();
+            my $pid = open3(my $in, my $out, $stderr, $python,
+                "run_sas_codes_or_${entry}_in_ODA.py", '--dry-run', '--file', "$dir/caller.sas",
+                '--saspy-cfgname', $profile, '--oda-macro-loading', $mode);
+            close $in;
+            my $body = do { local $/; <$out> // '' };
+            my $errors = do { local $/; <$stderr> // '' };
+            waitpid($pid, 0);
+            return ($?, $body, $errors);
+        };
+        my ($exit, $body, $errors) = $invoke->('oda', 'none');
+        is($exit, 0, "$entry accepts none") or diag $errors;
+        my $report = decode_json($body || '{}');
+        is($report->{oda_macro_loading}, 'none', "$entry reports explicit none");
+        my $deps = $report->{dependencies};
+        is_deeply($deps->{remote_macros}, [], "$entry omits remote lookup");
+        is_deeply($deps->{local_macros}, [], "$entry skips implicit helpers inside includes");
+        is_deeply([map { s{.*[/\\]}{}r } @{$deps->{uploads}}], ['setup.sas'],
+            "$entry keeps explicit includes and suppresses inherited full imports");
+        my ($code, $text) = $invoke->('oda', 'targeted');
+        is($code, 0, "$entry accepts targeted");
+        my $targeted = decode_json($text || '{}')->{dependencies};
+        like(join(',', @{$targeted->{local_macros}}), qr/nested\.sas$/, "$entry still resolves targeted helpers");
+        my ($windows_exit) = $invoke->('winlocal_com', 'none');
+        isnt($windows_exit, 0, "$entry rejects ODA options for Windows");
+    }
+}
 done_testing();

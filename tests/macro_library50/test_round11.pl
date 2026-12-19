@@ -41,6 +41,23 @@ is_deeply(\@changed, [], 'programs and expectations match the verified Windows r
 is(scalar keys %family, 25, '25 primary autocall macros');
 is_deeply([sort values %family], [(20)x25], '20 inputs for each macro');
 
+open my $comparison_file, '<:raw', "$Bin/results_round11_comparison.json" or die $!;
+my $comparison = decode_json(do { local $/; <$comparison_file> });
+close $comparison_file;
+is($comparison->{macro_files}, scalar keys %{$report->{macro_file_sha256}}, 'same macro library size');
+is(scalar keys %{$comparison->{runs}}, 6, 'three entry points on two systems');
+for my $runner (qw(perl-mcp python-files python-script)) {
+    my $other = $runner eq 'perl-mcp' ? 'inline' : 'stdin';
+    for my $profile (qw(winlocal_com oda)) {
+        my $key = "$runner/$profile";
+        my $run = $comparison->{runs}{$key};
+        ok($run && $run->{verified} == @$catalog && ($run->{sas_errors} // '') eq '0'
+            && $run->{input_modes}{file} > 0 && $run->{input_modes}{$other} > 0
+            && $run->{input_modes}{file} + $run->{input_modes}{$other} == @$catalog,
+            "$key verified the entire catalog with both input methods");
+    }
+}
+
 my $batch = [ {id=>'ML4101'}, {id=>'ML4102'} ];
 my $markers = "MCP4SAS_LIBRARY_PASS=ML4101\r\nMCP4SAS_LIBRARY_PASS=ML4102\r\n";
 sub accepted {
@@ -59,6 +76,17 @@ ok(!accepted($markers."MCP4SAS_LIBRARY_PASS=ML9999\n",'COMPLETE',0), 'reject une
 ok(!accepted("17 put '$markers';\n",'COMPLETE',0), 'echoed program cannot pass');
 ok(!accepted("MCP4SAS_LIBRARY_PASS=ML4101\n",'COMPLETE',0), 'reject partial log');
 ok(accepted("WARNING: advisory\n".$markers,'COMPLETE',0), 'preserve SAS warning severity');
+
+my $status = {runtime=>'python', state=>'completed', complete=>1, success=>1, exit_code=>0};
+my $result = {runtime=>'python', exit_code=>0, diagnostics=>{exit_code=>0}};
+ok(SAS_Macro_Cases::python_evidence($status,$result,0), 'Python CLI and both job files agree');
+ok(!SAS_Macro_Cases::python_evidence($status,$result,1), 'reject a failed Python process');
+ok(!SAS_Macro_Cases::python_evidence({%$status,complete=>0},$result,0), 'reject unfinished status');
+ok(!SAS_Macro_Cases::python_evidence({%$status,exit_code=>1},$result,0), 'status exit code matters');
+ok(!SAS_Macro_Cases::python_evidence($status,{%$result,exit_code=>1},0), 'result exit code matters');
+ok(!SAS_Macro_Cases::python_evidence($status,{%$result,diagnostics=>{}},0), 'reject missing diagnostic exit code');
+ok(!SAS_Macro_Cases::python_evidence($status,{%$result,error=>'transport'},0), 'reject transport errors');
+ok(!SAS_Macro_Cases::log_evidence(0,$markers,$batch)->{clean}, 'markers cannot rescue a failed Python run');
 
 my $dir = tempdir(CLEANUP => 1);
 mkdir "$dir/unused.sas" or die $!;

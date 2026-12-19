@@ -30,9 +30,10 @@ class Runner:
         profile=cfgname or os.environ.get('SASPY_CFGNAME') or os.environ.get('SASPY_CONFIG_NAME') or 'oda'
         self.oda=profile.lower()=='oda'
         self.autocall_dir,self.load_macros=windows_macro_policy(profile,local_sas_macro_dir)
+        self.skip_macro_lookup=oda_macro_loading=='none'
         if oda_macro_loading is not None:
-            if not self.oda or oda_macro_loading not in ('targeted','full'):
-                raise ValueError('Choose targeted or full macro loading with the oda SASPy profile')
+            if not self.oda or oda_macro_loading not in ('targeted','full','none'):
+                raise ValueError('Choose targeted, full or none for macro loading with the oda SASPy profile')
             self.load_macros=oda_macro_loading=='full'
             env['SAS_ODA_AUTOLOAD_MACROS']='1' if self.load_macros else '0'
         self.backend=backend_factory(session_id=session_id,timeout=timeout,timeout_grace_seconds=timeout_grace_seconds,env=env,local_home=local_home)
@@ -58,8 +59,10 @@ class Runner:
 
     def run(self,code,source_file=None,macro_dir=None,uploads=(),keep_intermediates=False,prepared_plan=None,submitted_path=None):
         plan=prepared_plan
-        if plan is None or (plan.windows_autocall,plan.autoload_macros)!=(bool(self.autocall_dir),self.load_macros):
-            plan=Plan(code,source_file,macro_dir,uploads,windows_autocall=bool(self.autocall_dir),autoload_macros=self.load_macros)
+        if (plan is None or plan.windows_autocall!=bool(self.autocall_dir)
+                or plan.autoload_macros!=self.load_macros or plan.skip_macro_lookup!=self.skip_macro_lookup):
+            plan=Plan(code,source_file,macro_dir,uploads,windows_autocall=bool(self.autocall_dir),
+                      autoload_macros=self.load_macros,skip_macro_lookup=self.skip_macro_lookup)
         with Scratch(keep=keep_intermediates) as scratch:
             processed,manifest=plan.prepare(scratch,self.home(),self.skip_upload_if_same)
             transferred=self.transfer(uploads=manifest) if manifest else dict(uploads=[],downloads=[])

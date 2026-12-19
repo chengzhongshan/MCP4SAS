@@ -291,7 +291,7 @@ See docs/RUNNER_CLI_PARITY.md for deliberate differences from Perl.
     p.add_argument('--saspy-cfgfile',default=os.environ.get('SASPY_CFGFILE') or (str(generated_config) if generated_config.is_file() else None),help='Path to a SASPy configuration file.')
     p.add_argument('--dir4local_sas_home',help='Local SAS HOME used for local SAS file actions and quoted paths.')
     p.add_argument('--local-sas-macro-dir',help='Windows SAS autocall folder for winlocal or winlocal_com.')
-    p.add_argument('--oda-macro-loading',choices=('targeted','full'),help='Choose targeted or full macro loading for SAS OnDemand.')
+    p.add_argument('--oda-macro-loading',choices=('targeted','full','none'),help='Choose targeted or full macro loading for SAS OnDemand, or none when the program supplies its own macros. Explicit includes still work.')
     p.add_argument('--classify-sas-log',help='Classify an existing SAS log without connecting.')
     p.add_argument('--run-timeout-seconds',type=int,default=None,help='Override the timeout for each SASPy backend operation; 0 disables it. The default gives large uploads extra time.')
     p.add_argument('--run-timeout-grace-seconds',type=int,default=int(os.environ.get('SAS_ODA_RUN_TIMEOUT_GRACE_SECONDS','15')),help='Wait after requesting backend termination before forcing it.')
@@ -387,13 +387,14 @@ def execute(args):
         autoload=args.oda_macro_loading=='full'
     if windows_profile and not autocall and (args.local_sas_macro_dir if args.local_sas_macro_dir is not None else os.environ.get('SAS_LOCAL_MACRO_DIR')):
         print('Windows SAS autocall library is unavailable; enabling the GitHub macro bootstrap.',file=sys.stderr)
-    plan=Plan(code,args.file,args.macro_dir,args.upload_file,windows_autocall=bool(autocall),autoload_macros=autoload)
+    plan=Plan(code,args.file,args.macro_dir,args.upload_file,windows_autocall=bool(autocall),autoload_macros=autoload,
+              skip_macro_lookup=args.oda_macro_loading=='none')
     analysis=plan.analysis
     advisories=source_analysis.open_code_macro_issues(code,analysis['masked'])+source_analysis.format_name_issues(code,analysis['masked'])+source_analysis.fileref_name_issues(code,analysis['masked'])
     if args.dry_run:
         report=dict(dry_run=True,persistent=persistent,session_id=session_id,dependencies=plan.as_dict(),preflight=analysis['findings'],advisories=advisories)
         if args.oda_macro_loading is not None:
-            report['oda_macro_loading']='full' if autoload else 'targeted'
+            report['oda_macro_loading']=args.oda_macro_loading
         print(json.dumps(report,indent=2))
         return 0
     # Format/fileref naming hints remain advisory; structural control errors use

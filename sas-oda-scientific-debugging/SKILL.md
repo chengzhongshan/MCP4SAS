@@ -40,6 +40,11 @@ diagnostic observation only, not a valid bootstrap sentinel.
   file, or dynamically selected helpers. `importallmacros_ue` includes the
   actual files. Reuse one persistent session ID to amortize the first import.
   Use a fresh session to test library edits or compare the modes independently.
+- Use `oda_macro_loading: "none"` or `--oda-macro-loading none` in Perl or
+  Python when the program supplies its own macros. Explicit includes are
+  still checked. Start a fresh session, enable `options mautolocdisplay;`
+  and check the paths of the main macro and its helpers in the SAS log.
+  A previously compiled definition can survive a change of loading mode.
 - Treat bootstrap success as evidence that the import ran. Verify the actual
   parent and helper chain with a small invocation that exercises the relevant
   branch. Full imports can execute open code and load competing definitions

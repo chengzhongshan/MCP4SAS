@@ -8,13 +8,28 @@ use warnings;
 sub batch_evidence {
     my ($response, $runtime, $batch) = @_;
     my $state = $response->{structuredContent} || {};
+    my $ok = !$response->{isError} && ($state->{status} // '') eq 'COMPLETE'
+        && ($state->{exit_code} // '') eq '0';
+    return log_evidence($ok, $runtime, $batch);
+}
+
+sub python_evidence {
+    my ($status, $result, $exit) = @_;
+    return 0 unless defined $exit && !$exit && $status->{complete} && $status->{success}
+        && ($status->{state} // '') eq 'completed' && !$result->{error}
+        && ($status->{runtime} // '') eq 'python' && ($result->{runtime} // '') eq 'python';
+    return 0 if grep { ($_->{exit_code} // '') ne '0' } ($status, $result, $result->{diagnostics} || {});
+    return 1;
+}
+
+sub log_evidence {
+    my ($ok, $runtime, $batch) = @_;
     my %expected = map { $_->{id} => 1 } @$batch;
     my %count;
     $count{$_}++ for $runtime =~ /^MCP4SAS_LIBRARY_PASS=([^\s]+)[ \t]*\r?$/mg;
     my @errors = $runtime =~ /^[ \t]*(ERROR(?: +\d+-\d+)?:[^\r\n]*)/mgi;
     my @unexpected = sort grep { !$expected{$_} } keys %count;
-    my $clean = !$response->{isError} && ($state->{status} // '') eq 'COMPLETE'
-        && ($state->{exit_code} // '') eq '0' && !@errors && !@unexpected
+    my $clean = $ok && !@errors && !@unexpected
         && !grep { ($count{$_} // 0) != 1 } keys %expected;
     return { clean => $clean ? 1 : 0, errors => \@errors, count => \%count, unexpected => \@unexpected };
 }

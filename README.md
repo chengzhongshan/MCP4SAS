@@ -1211,7 +1211,7 @@ SAS ODA.
 | --- | --- | --- |
 | Calls a few macros by name | `targeted` | MCP4SAS looks up the named macros and adds a readable `~/Macros` folder to the SAS search path. SAS can load other macros as it needs them. |
 | Builds macro names at run time or uses older files with mixed-case names | `full` | MCP4SAS loads the library in `~/Macros` before running your program. A persistent session can reuse that work. |
-| Sets up its own macro library | `none` (Perl only) | You control which files load through SAS settings and explicit `%include` statements. |
+| Sets up its own macro library | `none` | Both Perl and Python leave macro loading to your SAS program. Explicit `%include` statements still work. |
 
 For one run, add `--oda-macro-loading full` to your command or
 `"oda_macro_loading": "full"` to your MCP request. To use full loading across

@@ -153,9 +153,10 @@ def targeted_loader(names, *, only_if_missing=False):
     return ('%let _home=%sysfunc(pathname(HOME));\n%let _macro_home=%sysfunc(pathname(HOME))/Macros;\n'+'\n'.join(code)) if code else ''
 
 class Plan:
-    def __init__(self,code,source_file=None,macro_dir=None,uploads=(),*,windows_autocall=False,autoload_macros=None):
+    def __init__(self,code,source_file=None,macro_dir=None,uploads=(),*,windows_autocall=False,autoload_macros=None,skip_macro_lookup=False):
         self.code=code
         self.windows_autocall=windows_autocall
+        self.skip_macro_lookup=skip_macro_lookup
         self.autoload_macros=(os.environ.get('SAS_ODA_AUTOLOAD_MACROS','0').lower() in ('1','true','yes','on')
                               if autoload_macros is None else autoload_macros)
         self.roots=[Path(source_file).resolve().parent] if source_file else []
@@ -237,7 +238,7 @@ class Plan:
             if path:
                 self.add(path,alias)
                 self.visit(path,roots)
-        for name in (() if self.windows_autocall else macro_calls(text,analysis)):
+        for name in (() if self.windows_autocall or self.skip_macro_lookup else macro_calls(text,analysis)):
             # An explicitly included definition is authoritative, including a
             # user's original macroparas. Do not insert a replacement for it.
             if name.casefold() in self.definitions:

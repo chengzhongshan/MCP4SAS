@@ -1,0 +1,79 @@
+{
+   "macro_files" : 30,
+   "reference" : "results_round11.json",
+   "round" : 11,
+   "runs" : {
+      "perl-mcp/oda" : {
+         "conversion_notes" : null,
+         "execution_seconds" : 406.25,
+         "input_modes" : {
+            "file" : 260,
+            "inline" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 25,
+         "verified" : 500,
+         "warning_lines" : 40
+      },
+      "perl-mcp/winlocal_com" : {
+         "conversion_notes" : 40,
+         "execution_seconds" : 482.01,
+         "input_modes" : {
+            "file" : 260,
+            "inline" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 25,
+         "verified" : 500,
+         "warning_lines" : 40
+      },
+      "python-files/oda" : {
+         "conversion_notes" : null,
+         "execution_seconds" : 218.61,
+         "input_modes" : {
+            "file" : 260,
+            "stdin" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 13,
+         "verified" : 500,
+         "warning_lines" : 40
+      },
+      "python-files/winlocal_com" : {
+         "conversion_notes" : 40,
+         "execution_seconds" : 755.61,
+         "input_modes" : {
+            "file" : 260,
+            "stdin" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 13,
+         "verified" : 500,
+         "warning_lines" : 40
+      },
+      "python-script/oda" : {
+         "conversion_notes" : null,
+         "execution_seconds" : 256.86,
+         "input_modes" : {
+            "file" : 260,
+            "stdin" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 17,
+         "verified" : 500,
+         "warning_lines" : 40
+      },
+      "python-script/winlocal_com" : {
+         "conversion_notes" : 40,
+         "execution_seconds" : 794.21,
+         "input_modes" : {
+            "file" : 260,
+            "stdin" : 240
+         },
+         "sas_errors" : 0,
+         "submissions" : 17,
+         "verified" : 500,
+         "warning_lines" : 40
+      }
+   }
+}

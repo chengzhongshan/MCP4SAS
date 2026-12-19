@@ -17,9 +17,10 @@ use Time::HiRes qw(time sleep);
 
 my ($out, $library, $config, $only, $live, $audit_only);
 my $batch_size;
+my $runner = 'perl-mcp';
 my $round = 1;
 my $profile = 'winlocal';
-GetOptions('live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
+GetOptions('runner=s' => \$runner, 'live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
     'round=i' => \$round, 'target=s' => \$profile, 'audit-only' => \$audit_only)
     or die "Invalid options\n";
@@ -30,9 +31,12 @@ my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_sam
     cases_round11.pl);
 my $macro_round = $round <= 3 || $round == 11;
 my $windows = $profile eq 'winlocal' || $profile eq 'winlocal_com';
-die "Usage: perl tests/macro_library50/run_live.pl (--audit-only [--out NEW_DIR] | --live --out NEW_DIR) [--target winlocal|winlocal_com|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..11] [--only ID,ID] [--batch-size N]\n"
+my %entries = ('python-files' => 'run_sas_codes_or_files_in_ODA.py',
+    'python-script' => 'run_sas_codes_or_script_in_ODA.py');
+my $entry = $entries{$runner};
+die "Usage: perl tests/macro_library50/run_live.pl (--audit-only [--out NEW_DIR] | --live --out NEW_DIR) [--runner perl-mcp|python-files|python-script] [--target winlocal|winlocal_com|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..11] [--only ID,ID] [--batch-size N]\n"
     unless (($audit_only && !$live) || ($live && $out && !$audit_only))
-        && $batch_size > 0 && $round >= 1 && $round <= @catalog_files
+        && ($runner eq 'perl-mcp' || $entry) && $batch_size > 0 && $round >= 1 && $round <= @catalog_files
         && ($windows || $profile eq 'oda');
 die "Windows SAS requires --config and the macro rounds also require --library\n"
     if $live && $windows && (!$config || ($macro_round && !$library));
@@ -96,7 +100,7 @@ if ($audit_only) {
     exit 0 unless $out;
 }
 
-require Mojo::UserAgent if $live;
+require Mojo::UserAgent if $live && !$entry;
 my $cfg = $config ? abs_path($config) : undef;
 my $macros = $library ? abs_path($library) : undef;
 die "SASPy configuration file must exist\n" if $config && (!$cfg || !-f $cfg);
@@ -147,22 +151,8 @@ for my $case (@selected) {
 }
 exit 0 if $audit_only;
 
-my $listener = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 1) or die $!;
-my $port = $listener->sockport;
-close $listener;
-my $pid = fork();
-die "Cannot fork the MCP server: $!\n" unless defined $pid;
-if (!$pid) {
-    chdir $target or die $!;
-    delete $ENV{SAS_LOCAL_HOME_DIR};
-    $ENV{OPEN_RESULT} = '0';
-    $ENV{SAS_ODA_AUTOLOAD_MACROS} = '0';
-    open STDOUT, '>', 'server.log' or die $!;
-    open STDERR, '>&', \*STDOUT or die $!;
-    exec $^X, "$repo/server.pl", 'daemon', '-m', 'production', '-l', "http://127.0.0.1:$port";
-    die "Cannot launch server.pl: $!\n";
-}
-my $owner = $$;
+my ($owner, $pid, $port, $ua, $tool);
+my $request_id = 0;
 END {
     if (defined($owner) && $$ == $owner && defined($pid) && $pid > 0) {
         local $?;
@@ -171,9 +161,6 @@ END {
     }
 }
 
-my $ua = Mojo::UserAgent->new;
-$ua->connect_timeout(3)->request_timeout(35)->inactivity_timeout(35);
-my $request_id = 0;
 sub rpc {
     my ($method, $params) = @_;
     my $response = $ua->post("http://127.0.0.1:$port/mcp" => json => {
@@ -186,15 +173,75 @@ sub rpc {
     return $reply->{result};
 }
 
-my $catalog;
-for (1 .. 40) {
-    $catalog = eval { rpc('tools/list', {}) };
-    last if $catalog;
-    sleep 0.25;
+unless ($entry) {
+    my $listener = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => 0, Listen => 1) or die $!;
+    $port = $listener->sockport;
+    close $listener;
+    $pid = fork();
+    die "Cannot fork the MCP server: $!\n" unless defined $pid;
+    if (!$pid) {
+        chdir $target or die $!;
+        delete $ENV{SAS_LOCAL_HOME_DIR};
+        $ENV{OPEN_RESULT} = '0';
+        $ENV{SAS_ODA_AUTOLOAD_MACROS} = '0';
+        open STDOUT, '>', 'server.log' or die $!;
+        open STDERR, '>&', \*STDOUT or die $!;
+        exec $^X, "$repo/server.pl", 'daemon', '-m', 'production', '-l', "http://127.0.0.1:$port";
+        die "Cannot launch server.pl: $!\n";
+    }
+    $owner = $$;
+
+    $ua = Mojo::UserAgent->new;
+    $ua->connect_timeout(3)->request_timeout(35)->inactivity_timeout(35);
+    my $catalog;
+    for (1 .. 40) {
+        $catalog = eval { rpc('tools/list', {}) };
+        last if $catalog;
+        sleep 0.25;
+    }
+    die "MCP server did not expose its tools; see $target/server.log\n" unless $catalog;
+    ($tool) = grep { $_->{name} eq 'run_sas_codes_or_files_in_ODA' } @{$catalog->{tools}};
+    die "MCP SASPy tool was not found\n" unless $tool;
 }
-die "MCP server did not expose its tools; see $target/server.log\n" unless $catalog;
-my ($tool) = grep { $_->{name} eq 'run_sas_codes_or_files_in_ODA' } @{$catalog->{tools}};
-die "MCP SASPy tool was not found\n" unless $tool;
+
+sub submit_python {
+    my ($args, $prefix, $file_mode) = @_;
+    my $python = $ENV{PIPELINE_PYTHON_BIN} || 'python';
+    my @cmd = ($python, sas_path("$repo/$entry"), '--saspy-cfgname', $args->{saspy_cfgname},
+        '--output-prefix', sas_path($prefix), '--no-open-html',
+        '--run-timeout-seconds', $args->{run_timeout_seconds});
+    for my $key (qw(saspy_cfgfile local_sas_macro_dir oda_macro_loading dir4local_sas_home)) {
+        next unless defined $args->{$key};
+        my $option = $key;
+        $option =~ tr/_/-/ unless $key eq 'dir4local_sas_home';
+        push @cmd, '--' . $option, $args->{$key};
+    }
+    if ($file_mode) {
+        push @cmd, '--file', $args->{sas_codes_or_file};
+    } else {
+        # Long programs exceed the Windows command line limit. Exercise --code via stdin.
+        save("$prefix.stdin.sas", $args->{sas_codes_or_file});
+        push @cmd, '--code', '-';
+    }
+    my $child = fork();
+    die "Cannot fork the Python runner: $!\n" unless defined $child;
+    if (!$child) {
+        chdir $target or die $!;
+        delete $ENV{SAS_LOCAL_HOME_DIR};
+        if (!$file_mode) { open STDIN, '<:raw', "$prefix.stdin.sas" or die $!; }
+        open STDOUT, '>:raw', "$prefix.cli.log" or die $!;
+        open STDERR, '>&', \*STDOUT or die $!;
+        exec { $python } @cmd;
+        die "Cannot run $entry: $!\n";
+    }
+    waitpid($child, 0) == $child or die "Could not wait for $entry: $!\n";
+    my $exit = $? & 127 ? 128 + ($? & 127) : $? >> 8;
+    my $status = decode_json(read_file("$prefix/output.html.run.status.json") || '{}');
+    my $result = decode_json(read_file("$prefix/result.json") || '{}');
+    my $ok = SAS_Macro_Cases::python_evidence($status, $result, $exit);
+    save("$prefix.log", read_file("$prefix/output.html.info.txt"));
+    return { status => $ok ? 'COMPLETE' : 'FAILED', exit_code => $exit };
+}
 
 my (@batches, @batch);
 for my $case (@selected) {
@@ -211,10 +258,17 @@ my $json = JSON::PP->new->canonical->pretty;
 my $library_win = $macros ? sas_path($macros) : undef;
 my $cfg_path = $cfg ? sas_path($cfg) : undef;
 my $file_input_label = $profile eq 'oda' ? 'MCP client SAS file path' : 'Windows SAS file path';
+my $execution = $entry ? "$entry via SASPy ($profile)"
+    : $windows ? 'Perl server.pl via Windows SASPy' : 'Perl server.pl via SAS OnDemand for Academics';
+my %server_info;
+unless ($entry) {
+    $server_info{explicit_local_home_advertised} = $tool->{inputSchema}{properties}{dir4local_sas_home}
+        ? JSON::PP::true : JSON::PP::false;
+}
 my @results;
 my $submission_timeout = $round >= 5 ? 240 : 120;
 $| = 1;
-print "Starting ", scalar(@selected), " cases in ", scalar(@batches), " SAS submissions ($profile). Results: $target\n";
+print "Starting ", scalar(@selected), " cases in ", scalar(@batches), " SAS submissions ($runner, $profile). Results: $target\n";
 my $batch_number = 0;
 for my $batch (@batches) {
     ++$batch_number;
@@ -254,26 +308,33 @@ for my $batch (@batches) {
     $arguments{local_sas_macro_dir} = $library_win if defined $library_win && $windows;
     $arguments{dir4local_sas_home} = sas_path($stage) if $stage;
     my $started = time;
-    my $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
-    my $state = $response->{structuredContent};
-    my $deadline = $started + $submission_timeout + 30;
+    my ($response, $state);
     my $polls = 0;
-    while (($state->{status} // '') eq 'RUNNING' && time < $deadline) {
-        sleep 2;
-        ++$polls;
-        $response = rpc('tools/call', { name => $tool->{name}, arguments => {
-            pid => $state->{pid}, wait_seconds => 5, max_log_chars => 0,
-        }});
+    if ($entry) {
+        $state = submit_python(\%arguments, "$target/$label", $file_submission);
+    } else {
+        $response = rpc('tools/call', { name => $tool->{name}, arguments => \%arguments });
         $state = $response->{structuredContent};
+        my $deadline = $started + $submission_timeout + 30;
+        while (($state->{status} // '') eq 'RUNNING' && time < $deadline) {
+            sleep 2;
+            ++$polls;
+            $response = rpc('tools/call', { name => $tool->{name}, arguments => {
+                pid => $state->{pid}, wait_seconds => 5, max_log_chars => 0,
+            }});
+            $state = $response->{structuredContent};
+        }
+        save("$target/$label.mcp.json", $json->encode($response));
     }
-    save("$target/$label.mcp.json", $json->encode($response));
     my $log = read_file($out_log);
     my ($runtime) = $log =~ /^=== SAS Log ===\r?\n(.*?)(?:^=== Output ===|\z)/ms;
     $runtime //= '';
     $runtime =~ s{\\}{/}g;
     my ($work_path) = $runtime =~ /^MCP4SAS_AUTOCALL_WORK=(\/[^\r\n]+?)\s*$/m;
     my $logged_library = $oda_library ? $work_path : $library_win;
-    my $evidence = SAS_Macro_Cases::batch_evidence($response, $runtime, $batch);
+    my $evidence = $entry
+        ? SAS_Macro_Cases::log_evidence($state->{status} eq 'COMPLETE', $runtime, $batch)
+        : SAS_Macro_Cases::batch_evidence($response, $runtime, $batch);
     my @errors = @{$evidence->{errors}};
     my $elapsed = 0 + sprintf('%.2f', time - $started);
     # MAUTOLOCDISPLAY reports the first load once per SAS session.
@@ -302,23 +363,23 @@ for my $batch (@batches) {
         push @results, { id => $id, title => $case->{title}, macro => $case->{macro},
             status => $status, submission => $label, elapsed_seconds => $elapsed,
             terminal => $state->{status} // 'UNKNOWN', missing_provenance => \@not_found,
-            source_sha256 => sha256_hex($case->{source}), job_polls => $polls,
+            source_sha256 => sha256_hex($case->{source}), ($entry ? () : (job_polls => $polls)),
             marker_count => $marker_count, sas_errors => scalar @errors, exit_code => $state->{exit_code},
             unexpected_markers => $evidence->{unexpected},
             expected_sha256 => sha256_hex($case->{expected}),
-            input_mode => $file_submission ? 'file' : 'inline',
+            input_mode => $file_submission ? 'file' : $entry ? 'stdin' : 'inline',
             (!$macro_round ? (technique => $case->{technique}, reference => $case->{reference}) : ()),
             assertion_marker => $completed ? JSON::PP::true : JSON::PP::false,
             ($case->{local_home} ? (exported_files_verified => $file_check ? JSON::PP::true : JSON::PP::false) : ()) };
     }
     save("$target/results.json", $json->encode({
-        execution => $profile eq 'oda' ? 'Perl server.pl via SAS OnDemand for Academics' : 'Perl server.pl via Windows SASPy',
+        runner => $runner, execution => $execution, %server_info,
         round => $round, profile => $profile,
-        submission_method => $round == 1 ? 'inline SAS source' : $round == 2 ? $file_input_label
+        submission_method => $entry ? 'Python CLI --file or --code -'
+            : $round == 1 ? 'inline SAS source' : $round == 2 ? $file_input_label
             : "$file_input_label or inline SAS source",
         ($sample_audit ? (sample_audit => $sample_audit) : ()),
-        historical_primary_macros => [sort keys %seen], explicit_local_home_advertised =>
-            $tool->{inputSchema}{properties}{dir4local_sas_home} ? JSON::PP::true : JSON::PP::false,
+        historical_primary_macros => [sort keys %seen],
         results => \@results }));
     printf "%s %s %.2fs, %d SAS errors\n", $label, $state->{status} // 'UNKNOWN', $elapsed, scalar @errors;
 }
