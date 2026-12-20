@@ -11,6 +11,8 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -51,9 +53,21 @@ async def evaluate(call,out,language,session,args,manifest):
             case=next(c for c in manifest['cases'] if c['id']==identifier)
             directory=out/identifier;directory.mkdir()
             started=time.monotonic()
-            # Sending exact saved text avoids native/Cygwin filename ambiguity.
+            # Keep test inputs separate from any files already in SAS HOME.
+            # Only change the input basenames in this private submission.
             source=(ROOT/'examples/poc'/case['program']).read_text(encoding='utf8')
-            result=await tool(dict(common,sas_codes_or_file=source,upload_file=[str(ROOT/'examples/poc'/i['file']) for i in case['inputs']]),identifier+'_submit')
+            uploads=[]
+            for item in case['inputs']:
+                original=ROOT/'examples/poc'/item['file']
+                staged=directory/('mcp_'+secrets.token_hex(8)+'_'+original.name)
+                shutil.copyfile(original,staged)
+                source=source.replace(original.name,staged.name)
+                uploads.append(staged)
+            try:
+                result=await tool(dict(common,sas_codes_or_file=source,upload_file=list(map(str,uploads))),identifier+'_submit')
+            finally:
+                if uploads:
+                    await tool(dict(common,delete_file=['~/'+p.name for p in uploads]),identifier+'_cleanup')
             logpath=local_path(result['structuredContent']['log_path'])
             if not logpath.is_absolute():logpath=out/logpath
             log=logpath.read_text(encoding='utf8',errors='replace')
@@ -133,6 +147,7 @@ async def run(args):
     report['source_files_unchanged']=all(hashlib.sha256((ROOT/'examples/poc'/p).read_bytes()).hexdigest()==v for p,v in hashes.items())
     report['complete']=len(report['records'])==8 and report['source_files_unchanged']
     (args.outdir/'execution.json').write_text(json.dumps(report,indent=2),encoding='utf8')
+    if not report['complete']:raise RuntimeError('Incomplete PoC suite or changed input files')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

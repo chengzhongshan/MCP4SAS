@@ -56,15 +56,18 @@ checks the row IDs, values and field lengths. The expected total is
 49,999,615,708 with zero bad rows. The download must have the original size
 and SHA-256 digest.
 
-The Python run also checks that percentages increase from 0% through at
-least one intermediate value to 100% on stderr for both directions.
+Both runners check that upload and download percentages increase from 0%
+through at least one intermediate value to 100% on stderr. A persistent Perl
+session now reports download progress in the terminal for files of at least
+10 MiB. It checks the downloaded size before reporting 100%. Restart a
+previously running helper after an upgrade to pick up this change.
 The upload monitor uses a temporary second ODA session. If your account
 cannot open that connection, the test can flag missing progress even when
 the CSV itself arrived intact.
 
 Open `verification.json` for timings and results. Look under `python/` or
-`perl/` for the command logs and SAS output. For example, Python saves
-progress lines in `python/upload.stderr` and `python/download.stderr`.
+`perl/` for the command logs and SAS output. Each directory contains
+`upload.stderr` and `download.stderr` with the progress updates.
 
 Each runner removes its temporary ODA file and checks that it is gone.
 If the process is interrupted, use the exact filename in `read.sas` to

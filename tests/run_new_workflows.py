@@ -22,6 +22,31 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 
+def workflow_header(profile):
+    # Two local PROC EXPORT jobs can otherwise share SASUSER.PARMS. Limit
+    # reassignment to this harness's dedicated, disposable Windows session.
+    header = ''
+    if profile.lower() in ('winlocal','winlocal_com'):
+        header = 'libname sasuser "%sysfunc(pathname(work))";\n'
+    return header + '%put NEW_WORKFLOW_HOME=%sysfunc(pathname(home));\n'
+
+def workflow_paths(log, marker):
+    # SAS WORK and HOME on Windows can both include spaces.
+    return [match.strip().replace('\\','/') for match in
+            re.findall(r'^NEW_WORKFLOW_'+marker+r'=([^\r\n]+)',log,re.M) if match.strip()]
+
+def shutdown_test_server(port, session, logfile):
+    """Stop the dedicated Perl test backend only, never all local SAS processes."""
+    if not logfile.is_file() or ('session_id='+session+' ') not in logfile.read_text(encoding='utf-8',errors='replace'):
+        raise RuntimeError('No server log for this test session')
+    data=json.dumps({'cmd':'shutdown'}).encode()
+    with socket.create_connection(('127.0.0.1',port),timeout=10) as connection:
+        connection.sendall(len(data).to_bytes(8,'big')+data)
+        with connection.makefile('rb') as stream:
+            length=int.from_bytes(stream.read(8),'big')
+            if not 0<length<=65536 or json.loads(stream.read(length)).get('msg')!='shutting_down':
+                raise RuntimeError('Missing shutdown acknowledgement')
+
 def verify(case,file):
     problems=[];expected=case['expected'];actual={}
     if not file.is_file():return ['Missing numerical CSV'],0
@@ -48,17 +73,27 @@ def main():
     p.add_argument('--runtime',choices=('python','perl'),default='python')
     p.add_argument('--pilot',action='store_true');p.add_argument('--only')
     p.add_argument('--batch-size',type=int,default=25);p.add_argument('--out',type=Path,required=True)
-    p.add_argument('--perl',default='C:/Users/cheng/AppData/Local/MCP4SAS/cygwin/bin/perl.exe')
+    p.add_argument('--timeout',type=int,help='Seconds per operation. Defaults to 600 on local Windows SAS and 240 elsewhere.')
+    p.add_argument('--perl',default=shutil.which('perl'))
     p.add_argument('--saspy-cfgname',default='oda')
-    p.add_argument('--saspy-cfgfile',type=Path,default=ROOT/'sascfg_personal.py')
+    p.add_argument('--saspy-cfgfile',type=Path,default=os.environ.get('SASPY_CFGFILE'))
     args=p.parse_args()
+    if args.runtime=='perl' and not args.perl:p.error('Provide --perl or add Perl to PATH.')
+    if args.saspy_cfgfile and not args.saspy_cfgfile.is_file():p.error('SASPy configuration does not exist.')
     if not 1<=args.batch_size<=50:p.error('batch-size must be 1..50')
+    windows=args.saspy_cfgname.lower() in ('winlocal','winlocal_com')
+    if args.timeout is None:args.timeout=600 if windows else 240
+    if args.timeout<=0:p.error('timeout must be positive')
     directory=ROOT/'tests'/args.collection
     manifest=json.loads((directory/'manifest.json').read_text(encoding='utf-8'))
     cases=manifest['cases']
     if args.pilot:
         seen=set();cases=[c for c in cases if c['family'] not in seen and not seen.add(c['family'])]
-    if args.only:cases=[c for c in cases if c['id'] in args.only.split(',')]
+    if args.only:
+        requested=args.only.split(',')
+        if len(requested)!=len(set(requested)) or set(requested)-{c['id'] for c in cases}:
+            p.error('Duplicate or unknown case ID in --only')
+        cases=[c for c in cases if c['id'] in requested]
     if not cases:raise ValueError('No selected cases')
     programs={}
     for c in cases:
@@ -95,15 +130,24 @@ def main():
     # Local dependency graphs are deliberately resolved and uploaded by each
     # runner. Do not import every unrelated HOME/ Macros definition as well.
     env=dict(os.environ,OPEN_RESULT='0',SAS_ODA_AUTOLOAD_MACROS='0',PYTHONUNBUFFERED='1',
-             SAS_ODA_SESSION_PORT=str(port),SASPY_CFGNAME=args.saspy_cfgname,SASPY_CFGFILE=args.saspy_cfgfile.resolve().as_posix(),
+             SAS_ODA_SESSION_PORT=str(port),SASPY_CFGNAME=args.saspy_cfgname,
+             SAS_ODA_SESSION_DEBUG_LOG=(output/'test_session.log').as_posix(),
              PIPELINE_PYTHON_BIN=sys.executable)
+    if args.saspy_cfgfile:env['SASPY_CFGFILE']=args.saspy_cfgfile.resolve().as_posix()
+    elif (ROOT/'sascfg_personal.py').is_file():env['SASPY_CFGFILE']=(ROOT/'sascfg_personal.py').as_posix()
+    env.pop('SAS_LOCAL_HOME_DIR',None)
     command=([sys.executable,str(ROOT/'run_sas_codes_or_files_in_ODA.py')] if args.runtime=='python' else
              [args.perl,(ROOT/'run_sas_codes_or_files_in_ODA.pl').as_posix()])
+    if windows:
+        stage=output/'sas_home'
+        stage.mkdir()
+        command+=['--dir4local_sas_home',stage.as_posix()]
     records=[];batches=[];owned=set();housekeeping={};all_started=time.monotonic()
-    def call(extra,label,timeout=300):
+    def call(extra,label,timeout=None):
         start=time.monotonic()
-        proc=subprocess.run(command+extra+['--persistent','--session-id',session,'--run-timeout-seconds','240',
-            '--output-prefix',(output/label).as_posix()],cwd=ROOT,env=env,capture_output=True,timeout=timeout)
+        limit=args.timeout if timeout is None else timeout
+        proc=subprocess.run(command+extra+['--persistent','--session-id',session,'--run-timeout-seconds',str(limit),
+            '--output-prefix',(output/label).as_posix()],cwd=ROOT,env=env,capture_output=True,timeout=limit+60)
         (output/(label+'.cli.log')).write_bytes(proc.stdout+proc.stderr)
         return proc.returncode,round(time.monotonic()-start,3)
     def save():
@@ -113,14 +157,14 @@ def main():
     try:
         for offset in range(0,len(cases),args.batch_size):
             group=cases[offset:offset+args.batch_size];label=group[0]['id']+'_'+group[-1]['id']
-            file=output/(label+'.sas');file.write_text('%put NEW_WORKFLOW_HOME=%sysfunc(pathname(home));\n'+'\n'.join(programs[c['id']] for c in group),encoding='utf-8',newline='\n')
+            file=output/(label+'.sas');file.write_text(workflow_header(args.saspy_cfgname)+'\n'.join(programs[c['id']] for c in group),encoding='utf-8',newline='\n')
             rc,seconds=call(['--file',file.as_posix(),'--macro-dir',macro_dir.as_posix()],label)
             log_file=output/label/'output.html.info.txt'
             log=log_file.read_text(encoding='utf-8',errors='replace') if log_file.is_file() else ''
             status_file=output/label/('output.html.run.status.json' if args.runtime=='python' else 'output.run.status.json')
             status=json.loads(status_file.read_text(encoding='utf-8')) if status_file.is_file() else {}
-            work=re.findall(r'^NEW_WORKFLOW_OUT=(\S+)\s*$',log,re.M)
-            homes=re.findall(r'^NEW_WORKFLOW_HOME=(\S+)\s*$',log,re.M)
+            work=workflow_paths(log,'OUT')
+            homes=workflow_paths(log,'HOME')
             if homes:
                 owned.update(homes[-1].rstrip('/')+'/'+p.name for p in fixture_root.glob('*/*') if p.is_file())
             errors=re.findall(r'^ERROR(?:\s+\d+-\d+)?\s*:[^\n]*',log,re.M)
@@ -183,11 +227,20 @@ def main():
             try:
                 cleanup_rc,cleanup_seconds=call(cleanup,'owned_upload_cleanup')
                 housekeeping['cleanup']=dict(exit_code=cleanup_rc,seconds=cleanup_seconds)
-            except Exception as exc:(output/'cleanup_error.txt').write_text(str(exc),encoding='utf-8')
+            except Exception as exc:
+                housekeeping['cleanup']=dict(exit_code=1)
+                (output/'cleanup_error.txt').write_text(str(exc),encoding='utf-8')
         try:
-            close_rc,close_seconds=call(['--kill-saspy-sessions'],'session_close',120)
+            if args.runtime=='perl':
+                start=time.monotonic()
+                shutdown_test_server(port,session,output/'test_session.log')
+                close_rc,close_seconds=0,round(time.monotonic()-start,3)
+            else:
+                close_rc,close_seconds=call(['--kill-saspy-sessions'],'session_close',120)
             housekeeping['close']=dict(exit_code=close_rc,seconds=close_seconds)
-        except Exception as exc:(output/'close_error.txt').write_text(str(exc),encoding='utf-8')
+        except Exception as exc:
+            housekeeping['close']=dict(exit_code=1)
+            (output/'close_error.txt').write_text(str(exc),encoding='utf-8')
         save()
     return int(len(records)!=len(cases) or any(not r['passed'] for r in records)
                or any(v.get('exit_code') for v in housekeeping.values()))

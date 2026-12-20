@@ -610,18 +610,16 @@ def print_upload_progress(label, transferred, total, done=False):
     stream.flush()
 
 def poll_local_file_progress(local_path, total_size, stop_event, label):
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     try:
         while not stop_event.is_set():
             try:
                 size = os.path.getsize(local_path) if os.path.exists(local_path) else 0
                 pct = int((size * 100) / max(int(total_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     print_upload_progress(label, size, total_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(1.5)
@@ -630,8 +628,8 @@ def poll_local_file_progress(local_path, total_size, stop_event, label):
 
 def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event, label=None):
     poll_sess = None
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     progress_label = label or f"Upload progress [{session_id}]"
     try:
         while not stop_event.is_set():
@@ -641,11 +639,9 @@ def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event,
                 info = run_fileinfo(poll_sess, remote_path)
                 size = info.get('size') or 0
                 pct = int((size * 100) / max(int(local_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     print_upload_progress(progress_label, size, local_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(3.0)
@@ -921,7 +917,11 @@ def handle_client(conn, addr):
             try:
                 from sas_archive_transfer import transfer_many
                 sess=ensure_session(session_id)
-                value=transfer_many(sess,req.get('payload',{}),session_home(sess),lambda p:run_fileinfo(sess,p))
+                payload=req.get('payload',{})
+                progress=None
+                if payload.get('transfer_progress') and next(iter_saspy_cfg_names()).lower()=='oda':
+                    progress=lambda event: send_framed_json(conn,event)
+                value=transfer_many(sess,payload,session_home(sess),lambda p:run_fileinfo(sess,p),progress=progress)
                 resp={'status':'ok','value':value}
             except Exception as e:
                 resp={'status':'error','error':str(e)}

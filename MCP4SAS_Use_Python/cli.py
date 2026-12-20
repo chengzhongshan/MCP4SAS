@@ -1,5 +1,6 @@
 """Python SAS runner. Help, dry-run and log classification need no SASPy."""
 import argparse
+import codecs
 from datetime import datetime,timezone
 import getpass
 import importlib.util
@@ -17,6 +18,18 @@ from . import diagnostics,source_analysis
 from .dependencies import Plan,read_source
 from .java_help import instructions
 from MCPDeps.result_browser import open_result_html,auto_open_enabled
+
+def read_code_argument(value):
+    """Accept PowerShell's UTF-8 signature without stripping characters in SAS data."""
+    if value != '-':
+        return (value or '').removeprefix('\ufeff')
+    stream = sys.stdin
+    raw = getattr(stream, 'buffer', None)
+    if hasattr(raw, 'peek') and hasattr(stream, 'reconfigure') and raw.peek(3).startswith(codecs.BOM_UTF8):
+        # Redirected input may otherwise be decoded using the Windows code page.
+        stream.reconfigure(encoding='utf-8-sig')
+        return stream.read()
+    return stream.read().removeprefix('\ufeff')
 
 def atomic_json(path,value):
     path=Path(path)
@@ -364,7 +377,7 @@ def execute(args):
     session_id=(args.session_id or 'default_session') if persistent else None
     if args.decode_code_escapes and (args.file or args.code in (None,'-')):
         raise ValueError('--decode-code-escapes requires direct --code text; files and stdin are preserved')
-    code=read_source(args.file) if args.file else sys.stdin.read() if args.code=='-' else args.code or ''
+    code=read_source(args.file) if args.file else read_code_argument(args.code)
     if args.decode_code_escapes:
         code=normalize_cli_code_text(code)
     if args.delete_directory_rgx:

@@ -6,7 +6,9 @@ use warnings;
 use FindBin qw($Bin);
 use IPC::Open3;
 use Symbol qw(gensym);
-use JSON::PP qw(encode_json);
+use JSON::PP qw(encode_json decode_json);
+use lib "$Bin/../MCPDeps";
+use SAS_ODA_Runner;
 use Test::More;
 
 chdir "$Bin/.." or die $!;
@@ -90,6 +92,104 @@ for my $case (@cases) {
         like($bar,qr{10,485,760/10,485,760 bytes},'final byte count') if @$want && $want->[-1]==100;
     };
 }
+subtest 'Perl upload pollers leave the two endpoints to the caller' => sub {
+    # Isolate the actual monitor functions, including the fallback server
+    # embedded in the Perl runner. A slow probe may finish after shutdown.
+    my @functions;
+    for my $file (qw(MCPDeps/SAS_ODA_Runner.pm MCPDeps/sas_oda_session_server.py)) {
+        open my $source,'<:raw',$file or die $!;
+        my $text=do {local $/; <$source>};
+        push @functions,$text =~ /^(def _?poll_remote_upload_progress\([^\n]*\n(?:[ \t]+[^\n]*\n|\r?\n)*)/mg;
+    }
+    is(scalar @functions,3,'direct, embedded and standalone upload monitors');
+    my $driver=<<'PY';
+import json,sys
+from unittest.mock import Mock
+for source in json.load(sys.stdin):
+    samples=iter([0,250,250,100,750,1000,990])
+    stop=Mock()
+    stop.is_set.return_value=False
+    def info(*args):
+        value=next(samples)
+        if value==990:
+            stop.is_set.return_value=True
+        return {'size':value}
+    seen=[]
+    def progress(label,size,total,done=False):
+        seen.append(size)
+    ns=dict(open_sas_session=Mock(),_open_sas_session=Mock(),run_fileinfo=info,
+            print_upload_progress=progress,_print_upload_progress=progress)
+    exec(source,ns)
+    if '_poll_remote_upload_progress' in ns:
+        ns['_poll_remote_upload_progress']('input.csv',1000,stop,'upload')
+    else:
+        ns['poll_remote_upload_progress']('test','input.csv',1000,stop,'upload')
+    print(json.dumps(seen))
+PY
+    my $pid=open3(my $in,my $out,my $err=gensym(),$python,'-c',$driver);
+    print $in encode_json(\@functions);
+    close $in;
+    my @samples=map {decode_json($_)} <$out>;
+    my $message=do {local $/; <$err> // ''};
+    waitpid($pid,0);
+    is($?,0,'pollers ran with simulated metadata') or diag $message;
+    is_deeply(\@samples,[[250,750],[250,750],[250,750]],'ignore duplicate, decreasing, final and late samples');
+};
+subtest 'persistent Perl bulk downloads report measured and verified progress' => sub {
+    # Run the same bulk transfer helper as the Perl session server. Wait for
+    # its monitor to observe a partial file before completing the fake copy.
+    my $driver = <<'PY';
+import json, os, tempfile, threading
+from MCPDeps.sas_archive_transfer import transfer_many
+total=10*1024*1024
+class Fake:
+    def download(self,local,remote,overwrite):
+        with open(local,'wb') as dest:
+            dest.truncate(size//2)
+            if mode in ('ok','short'):
+                assert sampled.wait(5), 'monitor missed partial copy'
+            dest.truncate(size-1 if mode=='short' else size)
+        return {'Success':True}
+with tempfile.TemporaryDirectory() as folder:
+    path=os.path.join(folder,'input.csv')
+    for mode,size in [('ok',total),('short',total),('small',total-1),('off',total)]:
+        events=[]
+        sampled=threading.Event()
+        def notify(event):
+            events.append(event)
+            if event['bytes']==size//2:
+                sampled.set()
+        manifest={'downloads':[dict(remote_path='~/input.csv',local_path=path)]}
+        try:
+            transfer_many(Fake(),manifest,'/home/test',lambda p:dict(exists=True,size=size),
+                          progress=None if mode=='off' else notify)
+            assert mode!='short'
+        except OSError as exc:
+            assert mode=='short' and 'size mismatch' in str(exc)
+        print(json.dumps(events))
+PY
+    open my $pipe,'-|',$python,'-c',$driver or die $!;
+    my @frames=map {decode_json($_)} <$pipe>;
+    ok(close($pipe),'bulk transfers completed and short file was rejected')
+        or BAIL_OUT('Cannot test Perl bulk download');
+    my @expected=([0,50,100],[0,50],[],[]);
+    is(scalar @frames,4,'success, short copy, below cutoff, disabled');
+    for my $index (0..3) {
+        my $stderr='';
+        {
+            local *STDERR;
+            open STDERR,'>',\$stderr or die $!;
+            for my $frame (@{$frames[$index]}) {
+                is($frame->{status},'progress','progress frame');
+                is($frame->{kind},'transfer','file transfer, separate from a SAS job heartbeat');
+                SAS_ODA_Runner::_display_download_progress($frame);
+            }
+        }
+        my @pct=$stderr =~ /^Download progress \[input\.csv\] \[[#-]{24}\]\s+(\d+)%/gm;
+        is_deeply([map {0+$_} @pct],$expected[$index],"download percentages in scenario $index");
+        like($stderr,qr/10,485,760\/10,485,760 bytes/,'verified byte count') if $index==0;
+    }
+};
 subtest 'CLI defaults, JSON output and profile selection' => sub {
     my $cli = <<'PY';
 import io, json, os, tempfile

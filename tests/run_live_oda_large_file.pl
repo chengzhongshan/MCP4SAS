@@ -161,17 +161,17 @@ sub run_case {
         $result->{sha256} = digest($copy);
         die "Downloaded content differs\n" unless (-s $copy) == $bytes && $result->{sha256} eq $sha;
         unlink $copy or die "$copy: $!" unless $keep;
-        if (!$pl) {
-            for my $action (qw(upload download)) {
-                my $text = contents("$dir/$action.stderr");
-                my @pct = $text =~ /^\Q$action\E progress .*?(\d+)%/gmi;
-                die "Invalid $action progress\n" unless @pct >= 3 && $pct[0] == 0 && $pct[-1] == 100;
-                for my $i (1..$#pct) {
-                    die "Non-increasing $action progress\n" unless $pct[$i] > $pct[$i-1];
-                }
-                die "Progress leaked to stdout\n" if contents("$dir/$action.stdout") =~ /\Q$action\E progress /i;
-                $result->{progress}{$action} = [map {0+$_} @pct];
+        for my $action (qw(upload download)) {
+            my $text = contents("$dir/$action.stderr");
+            # Perl may redraw a single terminal line using carriage returns.
+            $text =~ s/\r\n?/\n/g;
+            my @pct = $text =~ /^\Q$action\E progress .*?(\d+)%/gmi;
+            die "Invalid $action progress\n" unless @pct >= 3 && $pct[0] == 0 && $pct[-1] == 100;
+            for my $i (1..$#pct) {
+                die "Non-increasing $action progress\n" unless $pct[$i] > $pct[$i-1];
             }
+            die "Progress leaked to stdout\n" if contents("$dir/$action.stdout") =~ /\Q$action\E progress /i;
+            $result->{progress}{$action} = [map {0+$_} @pct];
         }
     };
     my $error = $@;

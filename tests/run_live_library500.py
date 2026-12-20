@@ -22,9 +22,13 @@ def main(argv=None):
     p.add_argument('--live',action='store_true',required=True)
     p.add_argument('--round',type=int,choices=(1,2,3,4,5,6,7,8,9,10),default=1)
     p.add_argument('--only');p.add_argument('--batch-size',type=int,default=100)
+    windows=os.environ.get('SASPY_CFGNAME','').lower() in ('winlocal','winlocal_com')
+    p.add_argument('--timeout',type=int,default=600 if windows else 180,
+                   help='Seconds per SAS submission. Defaults to 600 for local Windows SAS and 180 elsewhere.')
     p.add_argument('--out',type=Path)
     args=p.parse_args(argv)
     if not 1<=args.batch_size<=100:p.error('--batch-size must be 1..100')
+    if args.timeout<=0:p.error('timeout must be positive')
     name='library500' if args.round==1 else 'macro_open_code50' if args.round==9 else 'library500_round'+str(args.round)
     directory=ROOT/'tests'/name
     cases=select_cases(json.loads((directory/'manifest.json').read_text(encoding='utf-8')),args.only)
@@ -45,7 +49,7 @@ def main(argv=None):
             file=output/(label+'.sas');file.write_text('options notes merror serror;\n'+'\n'.join(programs[c['id']] for c in group),encoding='utf-8')
             start=time.monotonic()
             proc=subprocess.run(command+(['--no-submission-preflight'] if args.round==9 else [])+['--file',file.as_posix(),'--persistent','--session-id',session,
-                '--run-timeout-seconds','180','--output-prefix',(output/label).as_posix()],cwd=ROOT,env=env,capture_output=True,timeout=240)
+                '--run-timeout-seconds',str(args.timeout),'--output-prefix',(output/label).as_posix()],cwd=ROOT,env=env,capture_output=True,timeout=args.timeout+60)
             (output/(label+'.cli.log')).write_bytes(proc.stdout+proc.stderr)
             log_file=output/label/'output.html.info.txt';status_file=output/label/'output.html.run.status.json'
             report=log_file.read_text(encoding='utf-8') if log_file.is_file() else ''

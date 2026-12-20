@@ -2320,7 +2320,7 @@ sub scan_sas_text_for_common_macro_typos {
 
 sub run_submission_preflight {
     my (%args) = @_;
-    my $submitted_code = $args{submitted_code} // '';
+    my $submitted_code = SAS_Source_Analysis::without_source_bom($args{submitted_code} // '');
     my $display_path = $args{display_path} // '(submitted SAS program)';
     my $scan = scan_sas_text_for_unbalanced_constructs($submitted_code);
     push @{ $scan->{findings} }, @{ scan_sas_text_for_unsafe_put_semicolons($submitted_code) };

@@ -2,6 +2,14 @@ package SAS_Source_Analysis;
 use strict;
 use warnings;
 
+# PowerShell and editors may prefix a program with a UTF-8 signature.
+# Accept raw input bytes and decoded strings, preserving embedded data.
+sub without_source_bom {
+    my ($text) = @_;
+    return $text unless defined $text;
+    return utf8::is_utf8($text) ? $text =~ s/\A\x{FEFF}//r : $text =~ s/\A\xEF\xBB\xBF//r;
+}
+
 # Avoid filesystem probes on submitted source text. Preserve ordinary filenames.
 sub is_local_file_candidate {
     my ($value) = @_;

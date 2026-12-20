@@ -1,12 +1,12 @@
 {
-  "source_commit": "9be14b5b263cf3e940f365edbd778c119aead089",
+  "source_commit": "98eddf2acf2546e3d7b56353908dade3b85aee87",
   "source_files": {
     "run_live_new_examples_30.pl": "67e90520398a0152c226ee5b7f108bd43d883684d1ce73022c1e770a78a1b5de",
     "new_examples_31_60.pl": "59fe68f0545c586979df619edb39b75546fa9094a69d441bf8d24a56ba74abe8",
-    "new_examples_61_90.pl": "724f437d72ef27a4e45d5e42a143e42508780c3ddc05c29008274611a4c6d103",
+    "new_examples_61_90.pl": "4c19a47509251e42d41102db1114fc4823f20bb43d99fe5fd1b35a7e79d2007c",
     "new_examples_91_190.pl": "70f667fd9925c10ed9e9e0d59e7b053efd34db63d78cbb7110d2128060467e70",
     "new_examples_191_290.pl": "525b387003c4dad739d26a9058ad5501441a4e0976539193b02406548e661c5b",
-    "new_examples_291_390.pl": "0b19559f6a9b1a67777852cbc6e2b85ea0ab2ffcc199651493a44b9d4dc9ad25",
+    "new_examples_291_390.pl": "661bf7f455c8f02f58e6c070fe13b76764edeca0f7e3f7c55d0ebe002ae31b4b",
     "new_examples_391_490.pl": "4da53001e25c800bc5bfabdbed5eb940124eccea241b7183d7bcfb8b389a42af",
     "new_examples_491_590.pl": "3507d3eef0dcfd993932645ad50c8d2377d9ca89ef293d686cc2cdeb4d3c06bd"
   },
@@ -481,10 +481,10 @@
         "sas": "data e73; start=input('2024-06-01T12:00:00',e8601dt19.); finish=input('2024-06-01T12:01:30',e8601dt19.); format start finish e8601dt19.; run;\ndata _null_; set e73; if finish-start=90 then put 'MCP30_OK_73'; else put 'ERROR: MCP30_ASSERT_73'; run;\nproc print data=e73; run;\n"
       },
       {
-        "description": "KSUBSTR extracts a complete UTF-8 accented character.",
+        "description": "KSUBSTR preserves an accented character in the SAS session encoding.",
         "id": "74",
         "name": "multibyte_character_slice",
-        "sas": "data e74; length text $20 character $8; text='caf'||'C3A9'x; character=ksubstr(text,4,1); run;\ndata _null_; set e74; if character='C3A9'x then put 'MCP30_OK_74'; else put 'ERROR: MCP30_ASSERT_74'; run;\nproc print data=e74; run;\n"
+        "sas": "data e74; length text $20 character $8;\n  text='caf'||kcvt('C3A9'x,'utf-8',getoption('encoding'));\n  character=ksubstr(text,4,1);\nrun;\ndata _null_; set e74;\n  if kcvt(character,getoption('encoding'),'utf-8')='C3A9'x then put 'MCP30_OK_74';\n  else put 'ERROR: MCP30_ASSERT_74';\nrun;\nproc print data=e74; run;\n"
       },
       {
         "description": "MD5 returns the known digest for abc.",
@@ -2243,10 +2243,10 @@
         "source_ref": "D:Proc Import with GuessingRows.sas"
       },
       {
-        "description": "total=10",
+        "description": "rows_read=2 and total=10",
         "id": "322",
         "name": "import_pipe_delimited_no_headers",
-        "sas": "filename e322file temp; data _null_; file e322file; put 'a|4'; put 'b|6'; run; proc import datafile=e322file dbms=dlm out=calc replace; delimiter='|'; getnames=no; guessingrows=20; run; proc sql; create table e322 as select sum(var2) as total from calc; quit; filename e322file clear;\ndata _null_; set e322; if total=10 then put 'MCP30_OK_322'; else put 'ERROR: MCP30_ASSERT_322'; run;\nproc print data=e322; run;\n",
+        "sas": "filename e322file temp; data _null_; file e322file; put 'a|4'; put 'b|6'; run; proc import datafile=e322file dbms=dlm out=calc replace; delimiter='|'; getnames=no; datarow=1; guessingrows=20; run; proc sql; create table e322 as select count(*) as rows_read, sum(var2) as total from calc; quit; filename e322file clear;\ndata _null_; set e322; if rows_read=2 and total=10 then put 'MCP30_OK_322'; else put 'ERROR: MCP30_ASSERT_322'; run;\nproc print data=e322; run;\n",
         "source_ref": "D:very useful Proc Import with different delimiter in dbms_dlm part.sas"
       },
       {

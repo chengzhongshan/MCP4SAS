@@ -39,13 +39,23 @@ execution remains `not_run`; it is not promoted to passing evidence.
 
 ## Actual SAS execution
 
+There are **5,550 SAS test cases** in the twelve collections with case
+manifests. The ten numbered rounds contain 4,550 cases. The two
+[additional workflow collections](NEW_WORKFLOWS.md) contribute 500 cases
+each. Their helper macros and input files support the cases and do not
+count as extra passes. The offline command above only runs checks in the
+top-level test directory.
+
+Use the [large file test](README_large_oda.md) to check transfers separately.
+It generates the CSV on demand and removes it after a successful run.
+
 These commands use your configured SAS account. Review the fixtures before using
 them against a different target. Credentials stay in private SASPy configuration
 and auth files, never in the command or the committed test artifacts.
 
-[Live SAS validation](macro_library50/README.md) covers 4,100 cases through
-the Perl MCP server on Windows and SAS OnDemand, including seven 500-case rounds
-inspired by the SAS book code collection.
+[Live SAS validation](macro_library50/README.md) covers 4,600 cases through
+the Perl MCP server on Windows and SAS OnDemand. Seven rounds use 500
+book-inspired cases each. Four more rounds use the local macro library.
 
 ```bash
 python tests/run_live_library500.py --live --round 1
@@ -66,8 +76,13 @@ closed in a finalizer. `--raw` explicitly bypasses structural preflight so the
 the default guard. The eight additional MCP example catalogs contain 590 cases
 and are distinct from those numerical collections.
 
-Use an unused output directory. Test outputs are ignored by Git. To verify saved
-evidence independently of a harness's recorded pass flag:
+Use a new output directory for every attempt. Git ignores test outputs.
+On slower Windows disks, run one collection at a time. The numbered and
+macro library runners allow 600 seconds per Windows SAS submission by default.
+Use `--timeout SECONDS` to adjust this limit. If a batch times out,
+rerun its IDs with `--only` and a smaller `--batch-size`.
+Pass both directories to the collector with separate `--run` options.
+The collector rechecks the saved evidence for each case.
 
 ```bash
 python tools/collect_library_evaluation_results.py --round 1 --run YOUR_RUN_DIRECTORY --output YOUR_AUDIT.json

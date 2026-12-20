@@ -135,4 +135,28 @@ SKIP: {
             "$entry reports the same macro errors and lines as Perl");
     }
 }
+subtest 'UTF-8 source signatures from editors and PowerShell' => sub {
+    my $bom = "\xEF\xBB\xBF";
+    my $raw = "data test; x='a${bom}b'; run;";
+    is(SAS_Source_Analysis::without_source_bom($bom.$raw), $raw, 'remove only the initial raw signature');
+    is(SAS_Source_Analysis::without_source_bom("\x{FEFF}%put hello;"), '%put hello;', 'accept decoded Perl text');
+    is(SAS_Source_Analysis::without_source_bom($raw), $raw, 'preserve embedded bytes');
+    SKIP: {
+        my $python = $ENV{PIPELINE_PYTHON_BIN};
+        skip 'Set PIPELINE_PYTHON_BIN for the Python stdin cases', 2 unless $python;
+        local $ENV{PYTHONIOENCODING} = 'cp1252';
+        my $cmd = 'from MCP4SAS_Use_Python.cli import read_code_argument; print(read_code_argument(chr(45)).encode().hex())';
+        for my $pair ([$bom.$raw, $raw], ["%put \xE9;", "%put \xC3\xA9;"]) {
+            my $pid = open3(my $in, my $out, my $err = gensym(), $python, '-c', $cmd);
+            binmode $in;
+            print $in $pair->[0];
+            close $in;
+            my $hex = <$out> // '';
+            $hex =~ s/\s+\z//;
+            my $message = do { local $/; <$err> // '' };
+            waitpid($pid,0);
+            is($hex, unpack('H*',$pair->[1]), 'use signed UTF-8 or retain the stdin code page') or diag $message;
+        }
+    }
+};
 done_testing();

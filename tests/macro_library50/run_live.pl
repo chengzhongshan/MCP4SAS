@@ -16,13 +16,14 @@ use SAS_Sample_Audit;
 use Time::HiRes qw(time sleep);
 
 my ($out, $library, $config, $only, $live, $audit_only);
-my $batch_size;
+my ($batch_size, $submission_timeout);
 my $runner = 'perl-mcp';
 my $round = 1;
 my $profile = 'winlocal';
 GetOptions('runner=s' => \$runner, 'live' => \$live, 'out=s' => \$out, 'library=s' => \$library,
     'config=s' => \$config, 'only=s' => \$only, 'batch-size=i' => \$batch_size,
-    'round=i' => \$round, 'target=s' => \$profile, 'audit-only' => \$audit_only)
+    'round=i' => \$round, 'target=s' => \$profile, 'audit-only' => \$audit_only,
+    'timeout=i' => \$submission_timeout)
     or die "Invalid options\n";
 $batch_size //= $round == 3 ? 25 : $round <= 2 ? 5 : 20;
 my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_samples.pl
@@ -31,10 +32,12 @@ my @catalog_files = qw(cases.pl cases_round2.pl cases_round3.pl cases_online_sam
     cases_round11.pl);
 my $macro_round = $round <= 3 || $round == 11;
 my $windows = $profile eq 'winlocal' || $profile eq 'winlocal_com';
+$submission_timeout //= $windows ? 600 : ($round >= 5 ? 240 : 120);
+die "--timeout must be a positive number of seconds\n" unless $submission_timeout > 0;
 my %entries = ('python-files' => 'run_sas_codes_or_files_in_ODA.py',
     'python-script' => 'run_sas_codes_or_script_in_ODA.py');
 my $entry = $entries{$runner};
-die "Usage: perl tests/macro_library50/run_live.pl (--audit-only [--out NEW_DIR] | --live --out NEW_DIR) [--runner perl-mcp|python-files|python-script] [--target winlocal|winlocal_com|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..11] [--only ID,ID] [--batch-size N]\n"
+die "Usage: perl tests/macro_library50/run_live.pl (--audit-only [--out NEW_DIR] | --live --out NEW_DIR) [--runner perl-mcp|python-files|python-script] [--target winlocal|winlocal_com|oda] [--config SASPY_CONFIG] [--library MACROS] [--round 1..11] [--only ID,ID] [--batch-size N] [--timeout SECONDS]\n"
     unless (($audit_only && !$live) || ($live && $out && !$audit_only))
         && ($runner eq 'perl-mcp' || $entry) && $batch_size > 0 && $round >= 1 && $round <= @catalog_files
         && ($windows || $profile eq 'oda');
@@ -266,7 +269,6 @@ unless ($entry) {
         ? JSON::PP::true : JSON::PP::false;
 }
 my @results;
-my $submission_timeout = $round >= 5 ? 240 : 120;
 $| = 1;
 print "Starting ", scalar(@selected), " cases in ", scalar(@batches), " SAS submissions ($runner, $profile). Results: $target\n";
 my $batch_number = 0;

@@ -97,9 +97,15 @@ data e73; start=input('2024-06-01T12:00:00',e8601dt19.); finish=input('2024-06-0
 data _null_; set e73; if finish-start=90 then put 'MCP30_OK_73'; else put 'ERROR: MCP30_ASSERT_73'; run;
 proc print data=e73; run;
 SAS
-$add->('74','multibyte_character_slice','KSUBSTR extracts a complete UTF-8 accented character.',<<'SAS');
-data e74; length text $20 character $8; text='caf'||'C3A9'x; character=ksubstr(text,4,1); run;
-data _null_; set e74; if character='C3A9'x then put 'MCP30_OK_74'; else put 'ERROR: MCP30_ASSERT_74'; run;
+$add->('74','multibyte_character_slice','KSUBSTR preserves an accented character in the SAS session encoding.',<<'SAS');
+data e74; length text $20 character $8;
+  text='caf'||kcvt('C3A9'x,'utf-8',getoption('encoding'));
+  character=ksubstr(text,4,1);
+run;
+data _null_; set e74;
+  if kcvt(character,getoption('encoding'),'utf-8')='C3A9'x then put 'MCP30_OK_74';
+  else put 'ERROR: MCP30_ASSERT_74';
+run;
 proc print data=e74; run;
 SAS
 $add->('75','md5_known_vector','MD5 returns the known digest for abc.',<<'SAS');

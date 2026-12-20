@@ -32,9 +32,12 @@ def main():
         s=socket.socket();s.bind(('127.0.0.1',0));sockets.append(s)
     backend_port,http_port=[s.getsockname()[1] for s in sockets]
     for s in sockets:s.close()
+    config=ROOT/'MCP4SAS_Use_Python/.saspy-config/sascfg_personal.py'
+    if os.environ.get('SASPY_CFGNAME','').lower()=='oda' and os.environ.get('SASPY_CFGFILE'):
+        config=Path(os.environ['SASPY_CFGFILE']).expanduser().resolve(strict=True)
     env=dict(os.environ,OPEN_RESULT='0',SAS_ODA_AUTOLOAD_MACROS='0',
              PIPELINE_PYTHON_BIN=Path(sys.executable).as_posix(),
-             SASPY_CFGNAME='oda',SASPY_CFGFILE=(ROOT/'MCP4SAS_Use_Python/.saspy-config/sascfg_personal.py').as_posix(),
+             SASPY_CFGNAME='oda',SASPY_CFGFILE=config.as_posix(),
              SAS_ODA_SESSION_PORT=str(backend_port))
     variants=[]
     for file in sorted((ROOT/'tests').glob('test_live_*.pl')):

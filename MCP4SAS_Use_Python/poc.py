@@ -128,6 +128,7 @@ def run_main(argv=None):
     parser.add_argument('--dry-run',action='store_true')
     parser.add_argument('--saspy-cfgname')
     parser.add_argument('--saspy-cfgfile')
+    parser.add_argument('--dir4local_sas_home',help='Private SAS HOME for local input files')
     args=parser.parse_args(argv)
     if args.list:
         for case in json.loads((EXAMPLES/'manifest.json').read_text())['cases']:
@@ -143,6 +144,8 @@ def run_main(argv=None):
     for key in ('saspy_cfgname','saspy_cfgfile'):
         if getattr(args,key):
             common+=['--'+key.replace('_','-'),getattr(args,key)]
+    if args.dir4local_sas_home:
+        common+=['--dir4local_sas_home',str(Path(args.dir4local_sas_home).resolve())]
     submit=common+['--file',str(EXAMPLES/case['program']),'--output-prefix',str(outdir/'submit')]
     for item in case['inputs']:
         submit+=['--upload-file',str(EXAMPLES/item['file'])]

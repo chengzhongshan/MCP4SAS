@@ -55,7 +55,8 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    p=pathlib.Path(td);x=p/'x';y=p/'y';x.write_bytes(b'oldx');y.write_bytes(b'oldy');s=Fake();adapter=a.ArchiveSession(s,'/home/test',lambda p:{'exists':True,'path':p,'size':100 if p.endswith('.zip') else 3})
    archive_paths=[]
-   def receive(remote,local,session):
+   def receive(remote,local,session,total):
+    self.assertEqual(total,100,'download monitor needs the archive size, not a member size')
     archive_paths.append(local);members=re.findall(r'ods package\(mgwpkg\) add file="[^"]*/([^/"]+)";', '\n'.join(s.code))
     with zipfile.ZipFile(local,'w') as z:
      for i,m in enumerate(members):

@@ -125,11 +125,11 @@ def run(name,h):
         includes(h,'dosubl')
         h.submit('printto',"filename ownlog temp;proc printto log=ownlog new;run;data bad;set work.py_missing_table;run;proc printto;run;",expected=1,diagnostic='SYSCC')
     elif name=='resolve_macro_loading':
-        macro=h.child('unused.sas','%macro py_resolved;data resolved;value=42;run;%mend;')
-        actual=h.out/'py_resolved.sas';actual.write_bytes(macro.read_bytes());h.uploads.add(actual.name)
-        for mode,expression in [('resolve',"resolve('%py_resolved;')"),('unquote',"%unquote(%nrstr(%py_resolved;))")]:
+        name=h.tag+'_resolved'
+        h.child('resolved.sas',f'%macro {name};data resolved;value=42;run;%mend;')
+        for mode,expression in [('resolve',f"resolve('%{name};')"),('unquote',f"%unquote(%nrstr(%{name};))")]:
             code='data _null_;rc=dosubl('+expression+');run;' if mode=='resolve' else expression
-            h.submit(mode,code+"data _null_;set resolved;if value=42 then put 'PY_RESOLVE_OK';else put 'ERROR: resolved value';run;",extra=['--macro-dir',h.out.as_posix()],marker='PY_RESOLVE_OK')
+            h.submit(mode,code+"data _null_;set resolved;if value=42 then put 'PY_RESOLVE_OK';else put 'ERROR: resolved value';run;proc datasets lib=work nolist; delete resolved; quit;",extra=['--macro-dir',h.out.as_posix()],marker='PY_RESOLVE_OK')
     elif name=='gtex_cache_only':
         macro=(ROOT/'examples/sas_macros/Boxplots4GenesInGTExV8_Cached.sas').read_text(encoding='utf-8')
         data="data probe_cache;length rownames $16 cluster $8 sex $1;do gene=1 to 3;if gene=1 then rownames='MAP3K19';else if gene=2 then rownames='R3HDM1';else rownames='OTHER';do tissue=1 to 2;cluster=cats('t',tissue);do j=1 to 2;sex='F';exp=j;output;sex='M';exp=j+1;output;end;end;end;run;"

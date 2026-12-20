@@ -11,6 +11,10 @@ underlying fitted values and Tukey test as well as the FIT plot.
 
 ## Run the tests
 
+The full book runs in one SAS job. It has a 420-second time limit.
+On a busy computer, add `--timeout 1200` to allow up to 20 minutes.
+If a run times out, keep its logs and choose a fresh output directory.
+
 Supply your own copy of the book's companion text and an existing SASPy
 profile with SAS/GRAPH, SAS/STAT, and SAS/IML. The runner builds programs and
 stores results in a new directory. It leaves the source text unchanged.

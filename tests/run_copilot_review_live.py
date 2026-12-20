@@ -18,10 +18,10 @@ def main():
     parser.add_argument('--saspy-cfgname',default='oda');parser.add_argument('--saspy-cfgfile')
     args=parser.parse_args()
     out=Path(args.out).resolve();out.mkdir(parents=True,exist_ok=False)
-    macro=out/'review_class.sas'
-    macro.write_text('%macro review_class; proc print data=sashelp.class(obs=3); run; %mend;\n',encoding='utf-8')
-    code='%review_class; proc sql noprint; select count(*) into :review_n trimmed from sashelp.class;quit;%put REVIEW_COUNT=&review_n;'
     session='review_'+secrets.token_hex(8)
+    macro=out/(session+'.sas')
+    macro.write_text(f'%macro {session}; proc print data=sashelp.class(obs=3); run; %mend;\n',encoding='utf-8')
+    code=f'%{session}; proc sql noprint; select count(*) into :review_n trimmed from sashelp.class;quit;%put REVIEW_COUNT=&review_n;'
     env=dict(os.environ,OPEN_RESULT='0',SAS_ODA_AUTOLOAD_MACROS='0',PYTHONUNBUFFERED='1')
     env.pop('PIPELINE_PYTHON_BIN',None)
     target=['--saspy-cfgname',args.saspy_cfgname]
@@ -74,7 +74,10 @@ def main():
         run('python_timeout',python,persistent+['--code','data _null_;call sleep(20,1);run;','--run-timeout-seconds','2','--run-timeout-grace-seconds','1'],124)
         run('python_recovery',python,persistent+['--code',code],0,'REVIEW_COUNT=19')
     finally:
-        run('python_session_close',python,persistent+['--kill-saspy-sessions'],0)
+        try:
+            run('cleanup_macro',python,persistent+['--delete-file','~/'+macro.name],0)
+        finally:
+            run('python_session_close',python,persistent+['--kill-saspy-sessions'],0)
     return 0 if all(r['passed'] for r in records) else 1
 
 if __name__=='__main__': raise SystemExit(main())

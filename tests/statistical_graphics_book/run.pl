@@ -14,10 +14,12 @@ use SAS_Book_Graphics qw(read_figures has_figure_text);
 use Time::HiRes qw(time sleep);
 
 my ($book, $out, $profile, $config, $prepare_only) = ('', '', '', '', 0);
+my $timeout = 420;
 GetOptions('book=s' => \$book, 'out=s' => \$out, 'profile=s' => \$profile,
-    'config=s' => \$config, 'prepare-only' => \$prepare_only)
+    'config=s' => \$config, 'prepare-only' => \$prepare_only, 'timeout=i' => \$timeout)
     or die "Invalid options\n";
-die "Usage: $0 --book FILE --out NEW_DIRECTORY [--prepare-only | --profile oda|winlocal [--config FILE]]\n"
+die "Timeout must be positive\n" unless $timeout > 0;
+die "Usage: $0 --book FILE --out NEW_DIRECTORY [--prepare-only | --profile oda|winlocal [--config FILE] [--timeout SECONDS]]\n"
     unless $book && $out && ($prepare_only || $profile =~ /\A(?:oda|winlocal)\z/);
 
 sub read_file {
@@ -272,14 +274,14 @@ die "MCP SAS tool unavailable; see $out/server.log\n" unless $catalog
     && grep { $_->{name} eq $tool } @{$catalog->{tools}};
 my $report_file = "$out/mcp.log";
 my %arguments = (sas_codes_or_file => "$out/book.sas", saspy_cfgname => $profile,
-    wait_seconds => 0, max_log_chars => 0, run_timeout_seconds => 420, persistent => 'false',
+    wait_seconds => 0, max_log_chars => 0, run_timeout_seconds => $timeout, persistent => 'false',
     output_file => $report_file);
 $arguments{saspy_cfgfile} = $config if $config;
 $arguments{oda_macro_loading} = 'none' if $profile eq 'oda';
 my $started = time;
 my $response = rpc('tools/call', {name => $tool, arguments => \%arguments});
 my $state = $response->{structuredContent} // {};
-while (($state->{status} // '') eq 'RUNNING' && time - $started <= 450) {
+while (($state->{status} // '') eq 'RUNNING' && time - $started <= $timeout + 30) {
     sleep 2;
     $response = rpc('tools/call', {name => $tool,
         arguments => {pid => $state->{pid}, wait_seconds => 5, max_log_chars => 0}});

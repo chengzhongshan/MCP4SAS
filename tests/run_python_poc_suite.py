@@ -50,6 +50,8 @@ def main():
     session = 'poc_suite_python_' + str(os.getpid())
     env = dict(os.environ, OPEN_RESULT='0', SAS_ODA_AUTOLOAD_MACROS='0')
     config = ['--saspy-cfgname', args.saspy_cfgname]
+    if args.saspy_cfgname.lower() in ('winlocal','winlocal_com'):
+        config += ['--dir4local_sas_home', str(out / 'sas_home')]
     if args.saspy_cfgfile:
         config += ['--saspy-cfgfile', args.saspy_cfgfile]
     records = []

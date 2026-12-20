@@ -30,11 +30,30 @@ python tests/run_new_workflows.py --live --collection online_samples500 \
   --runtime perl --perl /usr/bin/perl --batch-size 25 --out SAS_Output_samples_perl
 ```
 
-For Windows, supply the installed Cygwin `perl.exe` to `--perl`. Substitute
+For Windows, supply the installed Cygwin `perl.exe` to `--perl` if it is
+not on PATH. Substitute
 `library_workflows500` for the other collection. `--pilot` selects the first
 case from each family; `--only V6201,V6341,V6421` selects exact IDs. Supply
 `--saspy-cfgname` and `--saspy-cfgfile` to test another configured target.
 Output directories must be new. The default SAS ODA profile is `oda`.
+
+## Windows SAS and concurrent exports
+
+If two Windows sessions export a CSV at the same time, one can report
+`Unable to read parameter catalog: SASUSER.PARMS.PARMS.SLIST`. A CSV may
+still appear. Treat the batch as failed until its SAS log is clean.
+
+For `winlocal` and `winlocal_com`, the test driver gives each run a separate
+SAS home under its output folder and assigns SASUSER to that session's WORK
+directory. This keeps export settings private to the test and leaves your
+regular SAS profile unchanged. When several jobs share a slow WORK drive,
+run one collection at a time.
+
+```powershell
+python tests/run_new_workflows.py --live --collection library_workflows500 --runtime python --saspy-cfgname winlocal --saspy-cfgfile "$env:USERPROFILE/sascfg_winlocal_sasjava.py" --out SAS_Output_library_windows
+```
+
+## Checking the results
 
 The driver validates frozen program hashes, relocates input aliases, creates a
 unique per-run remote namespace, discovers and uploads macro dependencies, and
@@ -53,6 +72,18 @@ The results auditor expects complete 500-case selections. It rereads all
 numerical CSVs and actual runtime completion markers, checks execution status,
 parses SVGs, and hashes the artifacts. It does not certify visual publication
 quality or the scientific suitability of every legacy statistical formula.
+
+To investigate a failed batch, use `--only` with every ID from that batch and
+a fresh output directory. Then list the original run followed by the rerun.
+The auditor records which batches were replaced and checks the latest attempt.
+It still requires all 500 IDs for each collection, runner and SAS profile.
+
+```bash
+python tests/audit_new_workflow_results.py --with-retries SAS_Output_library_windows SAS_Output_library_retry --output SAS_Output_library_windows/audit.json
+```
+
+Omit `--with-retries` to check each full run independently. Keep private
+test logs and audit files on your machine.
 
 The original source directories are needed only to regenerate or independently
 rehash the originals. The frozen fixtures and per-run alias relocation allow

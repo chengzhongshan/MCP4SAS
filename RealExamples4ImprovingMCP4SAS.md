@@ -837,7 +837,7 @@ perl tests/run_live_new_examples_30.pl --live --batch 3 --only 61 \
 | 71 | `sysfunc_math_expression` | Macro-expanded square root is 9 |
 | 72 | `qscan_quoted_separator` | QSCAN retains comma inside a quoted list item |
 | 73 | `iso_datetime_interval` | ISO datetime interval is 90 seconds |
-| 74 | `multibyte_character_slice` | KSUBSTR preserves a complete accented UTF-8 character |
+| 74 | `multibyte_character_slice` | KSUBSTR preserves an accented character in the SAS session encoding |
 | 75 | `md5_known_vector` | MD5 digest matches the known vector for `abc` |
 | 76 | `compressed_dataset_rename` | Compressed data retains four rows after rename |
 | 77 | `sql_view_live_data` | View reflects a later underlying update to 77 |
@@ -1549,7 +1549,7 @@ orchestration use Perl/Bash with the existing SASPy transport.
 | 319 | `input_question_modifier_invalid_missing` | `missing(value) and _error_=0` | E:datastep_escape_columns_with_input_infile_and_scan.sas |
 | 320 | `input_hexadecimal_informat` | `value=255` | E:datastep_escape_columns_with_input_infile_and_scan.sas |
 | 321 | `import_csv_guessingrows_types` | `total=30 and n=2` | D:Proc Import with GuessingRows.sas |
-| 322 | `import_pipe_delimited_no_headers` | `total=10` | D:very useful Proc Import with different delimiter in dbms_dlm part.sas |
+| 322 | `import_pipe_delimited_no_headers` | `rows_read=2 and total=10` | D:very useful Proc Import with different delimiter in dbms_dlm part.sas |
 | 323 | `file_dsd_export_roundtrip` | `word='a,b' and value=7` | D:export data with file function along with dlm to separate cols with specific delimiter.sas |
 | 324 | `zip_member_owned_roundtrip` | `x=7 and y=11` | E:ImportFileHeadersFromZIP_works_with_variable_char_length_demo.sas |
 | 325 | `gzip_owned_roundtrip` | `x=8 and y=12` | E:ImportFileHeadersFromZIP_works_with_variable_char_length_demo.sas |

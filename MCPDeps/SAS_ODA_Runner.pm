@@ -750,18 +750,16 @@ def _print_upload_progress(label, transferred, total, done=False):
     })
 
 def _poll_local_file_progress(local_path, total_size, stop_event, label):
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     try:
         while not stop_event.is_set():
             try:
                 size = os.path.getsize(local_path) if os.path.exists(local_path) else 0
                 pct = int((size * 100) / max(int(total_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     _print_upload_progress(label, size, total_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(1.5)
@@ -770,8 +768,8 @@ def _poll_local_file_progress(local_path, total_size, stop_event, label):
 
 def _poll_remote_upload_progress(remote_path, local_size, stop_event, label):
     poll_sess = None
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     try:
         while not stop_event.is_set():
             try:
@@ -780,11 +778,9 @@ def _poll_remote_upload_progress(remote_path, local_size, stop_event, label):
                 info = run_fileinfo(poll_sess, remote_path)
                 size = info.get('size') or 0
                 pct = int((size * 100) / max(int(local_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     _print_upload_progress(label, size, local_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(3.0)
@@ -2351,18 +2347,16 @@ def print_upload_progress(label, transferred, total, done=False):
     stream.flush()
 
 def poll_local_file_progress(local_path, total_size, stop_event, label):
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     try:
         while not stop_event.is_set():
             try:
                 size = os.path.getsize(local_path) if os.path.exists(local_path) else 0
                 pct = int((size * 100) / max(int(total_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     print_upload_progress(label, size, total_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(1.5)
@@ -2371,8 +2365,8 @@ def poll_local_file_progress(local_path, total_size, stop_event, label):
 
 def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event, label=None):
     poll_sess = None
-    last_pct = -1
-    last_report = 0.0
+    # The caller reports 0% at startup and 100% after checking the size.
+    last_pct = 0
     progress_label = label or f"Upload progress [{session_id}]"
     try:
         while not stop_event.is_set():
@@ -2382,11 +2376,9 @@ def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event,
                 info = run_fileinfo(poll_sess, remote_path)
                 size = info.get('size') or 0
                 pct = int((size * 100) / max(int(local_size or 1), 1))
-                now = time.time()
-                if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
+                if last_pct < pct < 100 and not stop_event.is_set():
                     print_upload_progress(progress_label, size, local_size, done=False)
                     last_pct = pct
-                    last_report = now
             except Exception:
                 pass
             stop_event.wait(3.0)
@@ -2554,7 +2546,11 @@ def handle_client(conn, addr):
             try:
                 from sas_archive_transfer import transfer_many
                 sess=ensure_session(session_id)
-                value=transfer_many(sess,req.get('payload',{}),session_home(sess),lambda p:run_fileinfo(sess,p))
+                payload=req.get('payload',{})
+                progress=None
+                if payload.get('transfer_progress') and next(iter_saspy_cfg_names()).lower()=='oda':
+                    progress=lambda event: send_framed_json(conn,event)
+                value=transfer_many(sess,payload,session_home(sess),lambda p:run_fileinfo(sess,p),progress=progress)
                 resp={'status':'ok','value':value}
             except Exception as e:
                 resp={'status':'error','error':str(e)}
@@ -3161,6 +3157,9 @@ sub _call_session_server {
         }
         $resp = $frame;
         if (ref($resp) eq 'HASH' && ($resp->{status} // '') eq 'progress') {
+            if (($resp->{kind} // '') eq 'transfer' && ($payload->{cmd} // '') eq 'bulk_transfer') {
+                _display_download_progress($resp);
+            }
             $last_progress = $resp;
             next;
         }
@@ -4082,6 +4081,7 @@ sub _process_dependencies {
     my %pending_names;
     my $dependency_planning_error;
     my %pending_tokens;
+    my %pending_include_paths;
     my $upload_dependency_file=sub {
         my ($path,$options)=@_;
         return $self->upload($path,$options) unless $self->{batch_dependencies};
@@ -4165,7 +4165,14 @@ sub _process_dependencies {
             };
             if ($remote && $remote !~ /^PYTHON ERROR/) {
                 push @logs, "Uploaded %include: $remote";
-                $code = _replace_dependency_path($code,$path,$remote);
+                # A plain transfer token loses the quoting depth of the path.
+                # Keep the original spelling until the upload returns its
+                # destination, including inside DOSUBL and CALL EXECUTE.
+                if ($self->{batch_dependencies}) {
+                    $pending_include_paths{basename($path)}=$path;
+                } else {
+                    $code = _replace_dependency_path($code,$path,$remote);
+                }
             }
         }
     }
@@ -4314,7 +4321,7 @@ sub _process_dependencies {
             die "Unexpected dependency upload destination: $remote\n" unless $remote && exists($pending_tokens{$name}) && !$resolved{$name}++;
             my $token=$pending_tokens{$name};
             $header_includes=_replace_dependency_path($header_includes,$token,$remote);
-            $code=_replace_dependency_path($code,$token,$remote);
+            $code=_replace_dependency_path($code,$pending_include_paths{$name} // $token,$remote);
             @logs=map {_replace_dependency_path($_,$token,$remote)} @logs;
         }
         push @logs,'Batched '.scalar(@pending_uploads).' local macro/input dependencies in one transfer request.';
@@ -4341,6 +4348,7 @@ SAS_STATUS
 
 sub run_code {
     my ($self, $sas_code) = @_;
+    $sas_code = SAS_Source_Analysis::without_source_bom($sas_code);
     my $requested_autocall_dir = _windows_autocall_dir();
     my $autocall_dir = _available_windows_autocall_dir($requested_autocall_dir);
     my $use_windows_fallback = length($requested_autocall_dir) && !length($autocall_dir);
@@ -4688,6 +4696,22 @@ sub download {
     return "PYTHON ERROR: " . ($resp->{error} // 'nonpersistent download error');
 }
 
+sub _display_download_progress {
+    my ($event) = @_;
+    my ($bytes,$total) = @$event{qw(bytes total)};
+    return unless ($event->{direction} // '') eq 'download'
+        && defined($bytes) && $bytes =~ /^\d+\z/ && defined($total) && $total =~ /^\d+\z/
+        && $total > 0 && $bytes <= $total;
+    my $name = $event->{name} // '';
+    $name =~ s{.*[\\/]}{}s;
+    $name =~ s/[\x00-\x1f\x7f]/?/g;
+    my $pct = int($bytes * 100 / $total);
+    my $filled = int($pct * 24 / 100);
+    my $bar = '#' x $filled . '-' x (24 - $filled);
+    s/(?<=\d)(?=(?:\d{3})+\z)/,/g for ($bytes,$total);
+    printf STDERR "Download progress [%s] [%s] %3d%% (%s/%s bytes)\n", $name, $bar, $pct, $bytes, $total;
+}
+
 sub transfer_many {
     my ($self, $payload) = @_;
     $payload = {} unless ref($payload) eq 'HASH';
@@ -4709,7 +4733,8 @@ sub transfer_many {
         $timeout += $SERVER_DOWNLOAD_TIMEOUT_SECONDS
             if $has_downloads && (!$has_uploads || $timeout > 0);
         my $resp = $self->_call_persistent_session_server(
-            {cmd => 'bulk_transfer', session_id => $self->{session_id}, payload => $payload},
+            {cmd => 'bulk_transfer', session_id => $self->{session_id},
+                payload => { %$payload, transfer_progress => $has_downloads ? 1 : 0 }},
             $timeout,
             'persistent bulk transfer');
         return $resp->{value} if $resp && ($resp->{status} // '') eq 'ok';
