@@ -149,6 +149,23 @@ elapsed time. After an operation times out, termination waits up to
 Normal shutdown does not add this grace period. Negative timeout values fail
 validation; use `--no-run-timeout` explicitly when needed.
 
+### Track OnDemand file transfers
+
+Both Python command names show a progress bar on standard error for uploads
+and downloads of at least 10 MiB. Each line includes the filename, percentage
+and byte count. The runner shows 100% after SASPy reports success and the
+destination size matches. For a ZIP transfer, the bar measures the ZIP file.
+Unpacking and checking the individual files follow the transfer.
+
+The upload monitor reads the remote size through a temporary second ODA
+connection. Downloads use the size of the local file. If the monitoring
+connection is unavailable, the transfer can still finish without intermediate
+percentages. Use `--no-transfer-progress` to disable monitoring. The `--json`
+mode keeps it off by default. Add `--transfer-progress` alongside `--json`
+to see progress while keeping standard output machine-readable.
+
+See the [repeatable 160 MB test](../tests/README_large_oda.md).
+
 If ODA credentials have not been configured, enter them privately:
 
 ```bash

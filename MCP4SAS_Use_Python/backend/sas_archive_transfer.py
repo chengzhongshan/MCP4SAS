@@ -1,11 +1,15 @@
-"""Archive transfer helpers shared with the established SAS ZIP protocol.
-All operations use the supplied live session; no secondary SAS login is created.
-"""
+"""Transfer files through the supplied SAS session, with optional byte reporting."""
+from contextlib import nullcontext
 import os, uuid, zipfile, tempfile, shutil, re
 
 class ArchiveSession:
-    def __init__(self, sas, home, fileinfo):
+    def __init__(self, sas, home, fileinfo, progress=None):
         self.sas=sas; self.home=home; self.fallback_fileinfo=fileinfo; self.cache={}
+        self.progress=progress
+    def track(self, direction, path, total):
+        if self.progress is None or total < 10 * 1024 * 1024:
+            return nullcontext()
+        return self.progress(direction, path, total)
     def fileinfo(self,path):
         return self.cache[path] if path in self.cache else self.fallback_fileinfo(path)
     def prime_fileinfo(self,paths,details_for_existing=False):
@@ -42,14 +46,20 @@ def run_fileinfo(s,p): return s.fileinfo(p)
 def remote_file_info(p,s): return run_fileinfo(s,p),s
 def upload_file(p,s,label=None,skip_if_same=False):
     remote=s.home.rstrip('/')+'/'+os.path.basename(p)
-    result=s.sas.upload(p,remote,overwrite=True)
-    if not result.get('Success'): raise IOError('SASPy upload failed')
-    if not _remote_upload_size_ok(run_fileinfo(s,remote),os.path.getsize(p)):
-        raise IOError('Uploaded archive size mismatch')
+    total=os.path.getsize(p)
+    with s.track('upload',remote,total):
+        result=s.sas.upload(p,remote,overwrite=True)
+        if not result.get('Success'): raise IOError('SASPy upload failed')
+        # A previous existence check may describe the file we just replaced.
+        s.cache.pop(remote,None)
+        if not _remote_upload_size_ok(run_fileinfo(s,remote),total):
+            raise IOError('Uploaded file size mismatch')
     return remote,s
-def download_file(remote,local,s):
-    result=s.sas.download(local,remote,overwrite=True)
-    if not result.get('Success'): raise IOError('SASPy download failed')
+def download_file(remote,local,s,total):
+    with s.track('download',local,total):
+        result=s.sas.download(local,remote,overwrite=True)
+        if not result.get('Success'): raise IOError('SASPy download failed')
+        if os.path.getsize(local)!=total: raise IOError('Downloaded file size mismatch')
     return local,s
 
 def _local_file_metadata(local_path):
@@ -409,7 +419,7 @@ def download_files_archive(items, session_obj):
             f"({int(archive_info.get('size') or 0):,} bytes).",
             flush=True,
         )
-        downloaded, session_obj = download_file(remote_archive, local_archive, session_obj)
+        downloaded, session_obj = download_file(remote_archive, local_archive, session_obj, int(archive_info['size']))
         if not downloaded:
             raise IOError(f"Archive download returned no local path for {remote_archive}")
         with zipfile.ZipFile(local_archive, 'r') as bundle:
@@ -456,8 +466,8 @@ def download_files_archive(items, session_obj):
         except Exception:
             pass
 
-def transfer_many(sas,payload,home,fileinfo):
-    adapter=ArchiveSession(sas,home,fileinfo)
+def transfer_many(sas,payload,home,fileinfo,progress=None):
+    adapter=ArchiveSession(sas,home,fileinfo,progress)
     uploads=payload.get('uploads',[]); downloads=payload.get('downloads',[])
     # SASPy's single-file upload cannot safely quote apostrophes in its remote
     # FILENAME statement. A one-member archive uses the verified SAS ZIP copy
@@ -483,7 +493,6 @@ def transfer_many(sas,payload,home,fileinfo):
             if not info.get('exists'): raise FileNotFoundError(item['remote_path'])
             local=os.path.abspath(item.get('local_path') or os.path.basename(item['remote_path']))
             os.makedirs(os.path.dirname(local),exist_ok=True)
-            download_file(info.get('path') or item['remote_path'],local,adapter)
-            if os.path.getsize(local)!=int(info['size']): raise IOError('Downloaded file size mismatch')
+            download_file(info.get('path') or item['remote_path'],local,adapter,int(info['size']))
             down.append(dict(item,local_path=local,archive_transfer=False))
     return {'uploads':up,'downloads':down}

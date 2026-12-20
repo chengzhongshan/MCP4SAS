@@ -44,6 +44,20 @@ def recv_exact(sock,size):
         out.extend(part)
     return bytes(out)
 
+def display_transfer_progress(event):
+    if event.get('kind')!='transfer':
+        return
+    current, total = event['bytes'], event['total']
+    pct = current * 100 // total
+    filled = pct * 24 // 100
+    bar = '#' * filled + '-' * (24 - filled)
+    name = ''.join(ch if ch.isprintable() else '?' for ch in event['name'])
+    line = f"{event['direction'].capitalize()} progress [{name}] [{bar}] {pct:3d}% ({current:,}/{total:,} bytes)"
+    try:
+        print(line, file=sys.stderr, flush=True, end='\r' if pct < 100 and sys.stderr.isatty() else '\n')
+    except (OSError, ValueError):
+        pass  # A closed progress stream must not abort the transfer.
+
 def request(port,token,payload,timeout=120,progress=None):
     data=json.dumps(dict(payload,_token=token),ensure_ascii=False).encode('utf-8')
     if len(data)>MAX_FRAME:
@@ -236,6 +250,8 @@ class Backend:
         if command=='bulk_transfer' and getattr(self,'auto_upload_timeout',True):
             timeout = bulk_upload_timeout(payload['payload'], timeout)
         try:
+            if command=='bulk_transfer' and payload['payload'].get('transfer_progress'):
+                return request(self.port,self.token,payload,timeout=timeout,progress=display_transfer_progress)
             return request(self.port,self.token,payload,timeout=timeout)
         except (TimeoutError,socket.timeout):
             # User SAS code may have run partially. Do not replay it.

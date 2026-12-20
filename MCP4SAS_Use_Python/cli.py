@@ -281,6 +281,8 @@ See docs/RUNNER_CLI_PARITY.md for deliberate differences from Perl.
         }[name]
         p.add_argument('--'+name,alias,action='append' if name!='dir4listing' else 'store',default=[] if name!='dir4listing' else None,help=help_text)
     p.add_argument('--download-local-path',action='append',default=[],help='Local destination paired by position with each --download-file.')
+    p.add_argument('--transfer-progress',action=argparse.BooleanOptionalAction,default=None,
+                   help='Show ODA progress on stderr for transfers of at least 10 MiB. Uploads use a temporary monitoring session. Off by default with --json.')
     p.add_argument('--delete-file-rgx',action='append',default=[],help='Delete remote files matching this regular expression; repeatable.')
     p.add_argument('--delete-directory-rgx',action='append',default=[],help='Recursively delete matching immediate-child directories; repeatable.')
     p.add_argument('--delete-directory-dry-run',action=argparse.BooleanOptionalAction,default=False,help='Preview directory matches without deleting them.')
@@ -445,6 +447,7 @@ def execute(args):
     code_exit=0
     try:
         with Runner(session_id=session_id,timeout=timeout,timeout_grace_seconds=args.run_timeout_grace_seconds,cfgname=args.saspy_cfgname,cfgfile=args.saspy_cfgfile,local_home=local_home,archive_transfers=args.archive_transfers,skip_upload_if_same=args.skip_upload_if_same,local_sas_macro_dir=args.local_sas_macro_dir,auto_upload_timeout=auto_upload_timeout,oda_macro_loading=args.oda_macro_loading) as runner:
+            runner.transfer_progress = args.transfer_progress if args.transfer_progress is not None else not args.json
             if args.kill_saspy_sessions:
                 runner.close(force=True)
                 result['log']='NOTE: Selected Python SAS session closed. Other runtimes were not stopped.\n'

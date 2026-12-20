@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import socket, threading, json, struct, time, sys, traceback
+from contextlib import contextmanager
 from saspy import SASsession
 import os
 import shutil
@@ -609,26 +610,31 @@ def print_upload_progress(label, transferred, total, done=False):
         stream.write(msg + "\r")
     stream.flush()
 
-def poll_local_file_progress(local_path, total_size, stop_event, label):
+def poll_local_file_progress(local_path, total_size, stop_event, label, report=None):
     last_pct = -1
     last_report = 0.0
     try:
         while not stop_event.is_set():
             try:
-                size = os.path.getsize(local_path) if os.path.exists(local_path) else 0
+                # Windows directory metadata may lag while SASPy holds the file open.
+                with open(local_path, 'rb') as target:
+                    size = target.seek(0, os.SEEK_END)
                 pct = int((size * 100) / max(int(total_size or 1), 1))
                 now = time.time()
                 if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
-                    print_upload_progress(label, size, total_size, done=False)
+                    if report:
+                        report(size)
+                    else:
+                        print_upload_progress(label, size, total_size, done=False)
                     last_pct = pct
                     last_report = now
             except Exception:
                 pass
-            stop_event.wait(1.5)
+            stop_event.wait(0.5 if report else 1.5)
     finally:
         pass
 
-def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event, label=None):
+def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event, label=None, report=None):
     poll_sess = None
     last_pct = -1
     last_report = 0.0
@@ -643,11 +649,15 @@ def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event,
                 pct = int((size * 100) / max(int(local_size or 1), 1))
                 now = time.time()
                 if pct != last_pct and (pct >= last_pct + 1 or now - last_report >= 5):
-                    print_upload_progress(progress_label, size, local_size, done=False)
+                    if report:
+                        report(size)
+                    else:
+                        print_upload_progress(progress_label, size, local_size, done=False)
                     last_pct = pct
                     last_report = now
             except Exception:
-                pass
+                if report:
+                    return  # A monitor login failure must never retry the upload.
             stop_event.wait(3.0)
     finally:
         try:
@@ -655,6 +665,53 @@ def poll_remote_upload_progress(session_id, remote_path, local_size, stop_event,
                 poll_sess.endsas()
         except Exception:
             pass
+
+@contextmanager
+def transfer_progress(conn, direction, path, total):
+    """Send measured bytes over the current RPC. Only a verified copy gets 100%."""
+    stopped = threading.Event()
+    writing = threading.Lock()
+    name = os.path.basename(path)
+    last = -1
+    previous_size = None
+    if direction == 'download':
+        try:
+            previous_size = os.path.getsize(path)
+        except OSError:
+            pass  # Most downloads create a new file.
+
+    def report(size, final=False):
+        nonlocal last
+        with writing:
+            # A monitor can finish a slow metadata request after the main
+            # transfer. Never interleave that frame with the final RPC reply.
+            if not final and (stopped.is_set() or size >= total):
+                return
+            # SASPy may still be opening a destination left by a previous run.
+            if last == 0 and size == previous_size and not final:
+                return
+            percent = size * 100 // total
+            if percent <= last:
+                return
+            last = percent
+            send_framed_json(conn, dict(status='progress',kind='transfer',direction=direction,
+                                        name=name,bytes=size,total=total))
+
+    report(0)
+    if direction == 'upload':
+        # SASPy cannot query the connection that is busy writing the file.
+        target, args = poll_remote_upload_progress, (None, path, total, stopped)
+    else:
+        target, args = poll_local_file_progress, (path, total, stopped, None)
+    monitor = threading.Thread(target=target,args=args,kwargs={'report':report},daemon=True)
+    monitor.start()
+    try:
+        yield
+    finally:
+        with writing:
+            stopped.set()
+        monitor.join(timeout=1)
+    report(total, final=True)
 
 def submit_result_has_visible_content(res):
     if not isinstance(res, dict):
@@ -942,7 +999,11 @@ def handle_client(conn, addr):
             try:
                 from sas_archive_transfer import transfer_many
                 sess=ensure_session(session_id)
-                value=transfer_many(sess,req.get('payload',{}),session_home(sess),lambda p:run_fileinfo(sess,p))
+                payload=req.get('payload',{})
+                progress=None
+                if payload.get('transfer_progress') and next(iter_saspy_cfg_names()).lower()=='oda':
+                    progress=lambda direction,path,total: transfer_progress(conn,direction,path,total)
+                value=transfer_many(sess,payload,session_home(sess),lambda p:run_fileinfo(sess,p),progress)
                 resp={'status':'ok','value':value}
             except Exception as e:
                 resp={'status':'error','error':str(e)}

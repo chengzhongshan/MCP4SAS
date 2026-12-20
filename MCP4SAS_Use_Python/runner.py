@@ -30,6 +30,7 @@ class Runner:
             env['SASPY_CFGFILE']=str(Path(cfgfile).resolve(strict=True))
         profile=cfgname or os.environ.get('SASPY_CFGNAME') or os.environ.get('SASPY_CONFIG_NAME') or 'oda'
         self.oda=profile.lower()=='oda'
+        self.transfer_progress=False  # The interactive CLI opts in.
         self.autocall_dir,self.load_macros=windows_macro_policy(profile,local_sas_macro_dir)
         self.skip_macro_lookup=oda_macro_loading=='none'
         if oda_macro_loading is not None:
@@ -56,7 +57,8 @@ class Runner:
         return home
 
     def transfer(self,uploads=(),downloads=()):
-        return self.backend.call('bulk_transfer',payload=dict(uploads=list(uploads),downloads=list(downloads),archive_transfers=self.archive_transfers))['value']
+        return self.backend.call('bulk_transfer',payload=dict(uploads=list(uploads),downloads=list(downloads),
+            archive_transfers=self.archive_transfers,transfer_progress=self.oda and self.transfer_progress))['value']
 
     def run(self,code,source_file=None,macro_dir=None,uploads=(),keep_intermediates=False,prepared_plan=None,submitted_path=None):
         plan=prepared_plan

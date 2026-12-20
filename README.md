@@ -1123,6 +1123,12 @@ python run_sas_codes_or_files_in_ODA.py \
 
 </details>
 
+For OnDemand transfers of 10 MiB or more, the Python commands show a
+percentage and byte count in the terminal. Large uploads use a temporary
+second SAS connection to check the remote size. Add `--no-transfer-progress`
+to skip the display and monitoring connection. See the
+[large-file test](tests/README_large_oda.md) to repeat the 160 MB check.
+
 MCP4SAS bundles two or more files into a ZIP archive for transfer. Use
 `--no-archive-transfers` to send them separately. If the remote file has
 the same size and timestamp, MCP4SAS skips the upload. Use
