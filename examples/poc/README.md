@@ -6,6 +6,10 @@ runner finds the compatible SASPy environment automatically; no activation is
 needed. A [separate native Python setup](../../MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment)
 is also available. Use one runtime consistently for a persistent session.
 
+[Compare Perl and Python run times on SAS OnDemand and Windows](../../docs/POC_RUNNER_TIMINGS_20261219.md).
+The report includes the six commands in benchmark order, the warnings to
+review and the results of the file comparisons.
+
 [All six Python examples were executed in SAS ODA on 15 November 2026](../../docs/PYTHON_POC_VALIDATION_20261115.md).
 The report distinguishes numerical checks, visual limitations and retained SAS warnings.
 

@@ -40,7 +40,7 @@ options mautosource mrecall;
 """
 
 def expand_code_paths(code, home):
-    if not home:
+    if not home or '~' not in code:
         return code
     analysis = analyze_source(code)
     for span in sorted(analysis['single_quotes']+analysis['double_quotes'],key=lambda x:x['start'],reverse=True):

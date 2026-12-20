@@ -120,6 +120,7 @@ use Getopt::Long;
 use SAS_ODA_Runner;
 use SAS_ODA_Directory_Cleanup;
 use SAS_Source_Analysis;
+local $SAS_Source_Analysis::scan_cache = {};
 use SAS_Java_Help;
 use MCP4SAS_Temp;
 use JSON::PP qw(encode_json decode_json);

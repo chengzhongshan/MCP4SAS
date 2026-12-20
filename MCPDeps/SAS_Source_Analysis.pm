@@ -27,9 +27,9 @@ sub is_builtin_macro_name {
 # and %(/%)/%'/%% encode literal characters rather than SAS source syntax.
 sub _macro_quote_span {
     my ($text,$offset)=@_;
-    return unless substr($text,$offset) =~ /^%(str|nrstr|quote|nrquote|bquote|nrbquote|superq)\b\s*\(/i;
-    my ($name,$header)=(lc($1),$&);
-    my $body=$offset+length($header);
+    pos($text)=$offset;
+    return unless $text =~ /\G%(str|nrstr|quote|nrquote|bquote|nrbquote|superq)\b\s*\(/igc;
+    my ($name,$body)=(lc($1),pos($text));
     my ($i,$depth)=($body,1);
     my @children;
     my $len=length($text);
@@ -131,9 +131,9 @@ sub analyze_inline_data {
         if ($ch eq "'" || $ch eq '"') { $quote=$ch; $statement_start=0; $i++; next; }
         if ($ch =~ /\s/) { $i++; next; }
         if ($ch eq ';') { $statement_start=1; $i++; next; }
-        if ($statement_start && substr($text, $i) =~ /^(datalines4?|cards4?|parmcards4?)\s*;/i) {
-            my ($keyword, $declaration) = ($1, $&);
-            my $header_end = $i + length($declaration);
+        pos($text)=$i if $statement_start;
+        if ($statement_start && $text =~ /\G(datalines4?|cards4?|parmcards4?)\s*;/igc) {
+            my ($keyword, $header_end) = ($1, pos($text));
             my $newline = index($text, "\n", $header_end);
             my $header_line_end = $newline >= 0 ? $newline : $len;
             # Invalid same-line records remain visible to the inline-card check.
@@ -168,11 +168,28 @@ sub analyze_inline_data {
 
 sub mask_inline_data { return analyze_inline_data($_[0])->{masked}; }
 
-# Analyze syntax once in source order. Regex removal of comments before
-# strings confuses literal '/*' with an actual comment opener.
+# Only the single-submission CLI opts in. Its checks treat the returned
+# analysis as read-only. Never retain source between server requests.
+our $scan_cache;
 sub analyze_source {
     my ($text) = @_;
     $text //= '';
+    # Keep one moderately large program. Tiny macro fragments should not
+    # evict the main program, and very large inputs should not stay resident.
+    return _analyze_source($text) unless $scan_cache && length($text) >= 8192 && length($text) <= 8*1024*1024;
+    return $scan_cache->{analysis} if defined $scan_cache->{text}
+        && utf8::is_utf8($text) == utf8::is_utf8($scan_cache->{text})
+        && $text eq $scan_cache->{text};
+    %$scan_cache = ();
+    my $analysis = _analyze_source($text);
+    %$scan_cache = (text => $text, analysis => $analysis);
+    return $analysis;
+}
+
+# Analyze syntax once in source order. Regex removal of comments before
+# strings confuses literal '/*' with an actual comment opener.
+sub _analyze_source {
+    my ($text) = @_;
     my $inline=analyze_inline_data($text);
     my $scan=$inline->{masked};
     my ($masked,$comments_masked)=($scan,$scan);
@@ -189,6 +206,12 @@ sub analyze_source {
     my $len=length($scan);
     my $blank=sub {
         my ($offset,$count,$comments)=@_;
+        if ($count == 1) {
+            return if substr($scan,$offset,1) =~ /[\r\n]/;
+            substr($masked,$offset,1,' ');
+            substr($comments_masked,$offset,1,' ') if $comments;
+            return;
+        }
         my $chunk=substr($scan,$offset,$count);
         $chunk =~ s/[^\r\n]/ /g;
         substr($masked,$offset,$count,$chunk);
@@ -275,17 +298,18 @@ sub open_code_macro_issues {
     my @lines=split /\n/,$masked,-1;
     my (@findings,@groups); my ($macro_depth,$pending_if)=(0,0);
     my $add=sub {my ($type,$line,$message)=@_; push @findings,{type=>$type,line=>$line,message=>$message,context_ref=>[($line-2)..($line+2)]};};
+    my ($line,$previous)=(1,0);
     while ($masked=~/%(macro|mend|local|goto|return|do|end|if|then|else|let|global)\b/ig) {
         my ($word,$start,$end)=(lc($1),$-[0],$+[0]);
-        next if substr($masked,$end)=~/^\s*:/; # Macro labels, not statements.
-        my $prefix=substr($masked,0,$start); my $line=1+($prefix=~tr/\n//);
+        next if $masked=~/\G\s*:/gc; # Macro labels, not statements.
         if ($word eq 'macro') {++$macro_depth; next;}
+        if ($macro_depth) {--$macro_depth if $word eq 'mend'; next;}
+        $line += (substr($masked,$previous,$start-$previous) =~ tr/\n//);
+        $previous=$start;
         if ($word eq 'mend') {
-            if ($macro_depth) {--$macro_depth;}
-            else {$add->('open_code_mend',$line,'Macro end statement %mend appears outside a %macro/%mend block');}
+            $add->('open_code_mend',$line,'Macro end statement %mend appears outside a %macro/%mend block');
             next;
         }
-        next if $macro_depth;
         if ($word=~/^(?:local|goto|return)$/) {
             $add->('open_code_macro_control',$line,"Macro control statement %$word appears in open SAS code; place it inside a %macro/%mend definition");
         } elsif ($word eq 'if') {
@@ -298,8 +322,10 @@ sub open_code_macro_issues {
             $add->('open_code_then',$line,'Orphan %THEN in open code has no preceding %IF') unless $pending_if;
             $pending_if=0;
         } elsif ($word eq 'else') {
+            my $prefix=substr($masked,0,$start);
             $add->('open_code_else',$line,'Orphan %ELSE in open code requires a preceding conditional %DO/%END group') unless $prefix=~/%end\s*;\s*\z/i;
         } elsif ($word eq 'do') {
+            my $prefix=substr($masked,0,$start);
             my $tail=substr($masked,$end);
             my $conditional=$prefix=~/%(?:then|else)\s*\z/i && $tail=~/^\s*;/;
             $add->('open_code_do',$line,'Indexed, %WHILE, %UNTIL and standalone %DO loops require a macro definition; open code permits conditional %THEN/%ELSE %DO groups') unless $conditional;

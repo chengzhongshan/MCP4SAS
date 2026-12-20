@@ -88,9 +88,11 @@ def data_paths(text,analysis=None):
         if not match[1].startswith(('"',"'")) and analysis['masked'][match.start():match.start()+4].strip():
             yield match[1]
 
-def rewrite_paths(code,mapping):
+def rewrite_paths(code,mapping,analysis=None):
+    if not mapping:
+        return code
     # Mask comments and inline cards, including their path-like text.
-    visible=source.mask_comments(code)
+    visible=analysis['comments_masked'] if analysis is not None else source.mask_comments(code)
     replacements=[]
     for local,remote in mapping.items():
         if local==remote:
@@ -276,4 +278,4 @@ class Plan:
         for path in self.macros:
             remote=home.rstrip('/')+'/'+path.name
             header+='\n%include "'+remote.replace('"','""')+'";\n'
-        return header+'\n'+rewrite_paths(self.code,mapping),staged
+        return header+'\n'+rewrite_paths(self.code,mapping,self.analysis),staged

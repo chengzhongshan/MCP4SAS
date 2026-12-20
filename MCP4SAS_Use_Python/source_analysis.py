@@ -167,6 +167,14 @@ def analyze_source(text):
     i, line, quote, block, comment, statement_start, start_line = 0, 1, '', False, False, True, 0
     quote_start, comment_start_state = 0, True
     def mask(offset, count, is_comment=False):
+        # Most calls mask one character of a string or comment. Preserve
+        # line endings without a regex and two list slices per character.
+        if count == 1:
+            if scan[offset] not in '\r\n':
+                masked[offset] = ' '
+                if is_comment:
+                    comments[offset] = ' '
+            return
         replacement = blank(scan[offset:offset+count])
         masked[offset:offset+count] = replacement
         if is_comment:
@@ -367,22 +375,27 @@ def open_code_macro_issues(text,masked=None):
     findings, groups, depth, pending = [], [], 0, False
     def add(kind,line,message):
         findings.append(dict(type=kind,line=line,message=message,context_ref=list(range(line-2,line+3))))
+    label = re.compile(r'\s*:')
+    line, previous = 1, 0
     for match in re.finditer(r'%(macro|mend|local|goto|return|do|end|if|then|else|let|global)\b',masked,re.I):
-        word, prefix, tail = match[1].lower(), masked[:match.start()], masked[match.end():]
-        if re.match(r'\s*:',tail):
+        word = match[1].lower()
+        if label.match(masked,match.end()):
             continue
-        line = 1 + prefix.count('\n')
         if word == 'macro':
             depth += 1
             continue
-        if word == 'mend':
-            if depth:
-                depth -= 1
-            else:
-                add('open_code_mend',line,'Macro end statement %mend appears outside a %macro/%mend block')
-            continue
         if depth:
+            if word == 'mend':
+                depth -= 1
             continue
+        # Count each intervening line once, including skipped macro bodies.
+        line += masked.count('\n',previous,match.start())
+        previous = match.start()
+        if word == 'mend':
+            add('open_code_mend',line,'Macro end statement %mend appears outside a %macro/%mend block')
+            continue
+        prefix = masked[:match.start()] if word in ('else','do') else ''
+        tail = masked[match.end():] if word in ('if','do','let','global') else ''
         if word in ('local','goto','return'):
             add('open_code_macro_control',line,f'Macro control statement %{word} appears in open SAS code; place it inside a %macro/%mend definition')
         elif word == 'if':

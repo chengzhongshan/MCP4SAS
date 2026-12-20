@@ -82,10 +82,17 @@ like($invalid_output, qr/--oda-macro-loading must be targeted, full, or none/,
 # The workflow sets PIPELINE_PYTHON_BIN. Keep Perl-only installations usable.
 SKIP: {
     my $python = $ENV{PIPELINE_PYTHON_BIN};
-    skip 'Set PIPELINE_PYTHON_BIN to check the Python runners', 16 unless $python;
+    skip 'Set PIPELINE_PYTHON_BIN to check the Python runners', 21 unless $python;
     chdir "$FindBin::Bin/.." or die $!;
     my $dir = tempdir('macro-policy-XXXXXX', DIR => '.', CLEANUP => 1);
-    for my $pair (['setup.sas', '%nested();'], ['nested.sas', '%macro nested; %mend;'],
+    # Exercise long macro bodies, inert tokens, and diagnostics after skipped lines.
+    my $large = "%macro demo;\n" . ("  %local x; /* %mend; */\n" x 600)
+        . "%mend;\ndata t; input x \$; datalines4;\n%return;\n;;;;\nrun;\n%if: %return;\n%mend;\n";
+    my $locations = sub { [map { [$_->{type}, $_->{line}] } @{$_[0]}] };
+    my $expected = $locations->(SAS_Source_Analysis::open_code_macro_issues($large));
+    is_deeply($expected, [['open_code_macro_control',607], ['open_code_mend',608]],
+        'Perl preserves locations after a long macro, inline data and a label');
+    for my $pair (['large.sas', $large], ['setup.sas', '%nested();'], ['nested.sas', '%macro nested; %mend;'],
                   ['caller.sas', '%include "setup.sas"; %provided_by_session();']) {
         open my $fh, '>', "$dir/$pair->[0]" or die $!;
         print {$fh} $pair->[1];
@@ -94,10 +101,11 @@ SKIP: {
     local $ENV{SAS_ODA_AUTOLOAD_MACROS} = '1';
     for my $entry (qw(files script)) {
         my $invoke = sub {
-            my ($profile, $mode) = @_;
+            my ($profile, $mode, $file) = @_;
+            $file //= 'caller.sas';
             my $stderr = gensym();
             my $pid = open3(my $in, my $out, $stderr, $python,
-                "run_sas_codes_or_${entry}_in_ODA.py", '--dry-run', '--file', "$dir/caller.sas",
+                "run_sas_codes_or_${entry}_in_ODA.py", '--dry-run', '--file', "$dir/$file",
                 '--saspy-cfgname', $profile, '--oda-macro-loading', $mode);
             close $in;
             my $body = do { local $/; <$out> // '' };
@@ -120,6 +128,11 @@ SKIP: {
         like(join(',', @{$targeted->{local_macros}}), qr/nested\.sas$/, "$entry still resolves targeted helpers");
         my ($windows_exit) = $invoke->('winlocal_com', 'none');
         isnt($windows_exit, 0, "$entry rejects ODA options for Windows");
+        my ($status, $large_json, $err) = $invoke->('oda', 'none', 'large.sas');
+        is($status, 0, "$entry analyzes the large program offline") or diag $err;
+        my $large_report = decode_json($large_json || '{}');
+        is_deeply($locations->($large_report->{advisories} || []), $expected,
+            "$entry reports the same macro errors and lines as Perl");
     }
 }
 done_testing();

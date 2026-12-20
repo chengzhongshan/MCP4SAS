@@ -7,10 +7,14 @@ by Quick Setup. No manual activation is required for submissions. See the
 [Python guide](../../MCP4SAS_Use_Python/README.md#install-in-a-separate-python-environment)
 for a separate native installation. Use one runtime consistently for a persistent session.
 
-[The latest six-case Python execution report](../PYTHON_POC_VALIDATION_20261115.md)
+[The December timing report](../POC_RUNNER_TIMINGS_20261219.md) compares
+Perl and Python on SAS OnDemand and local Windows SAS. It shows how to
+time all six examples on your computer.
+
+[The 15 November Python execution report](../PYTHON_POC_VALIDATION_20261115.md)
 records all 11,929 checks, retained warnings and limits of the graphical review.
 
-[The newer Perl/Python paired execution report](../POC_BOTH_RUNNERS_20261121.md)
+[The 21 November Perl/Python execution report](../POC_BOTH_RUNNERS_20261121.md)
 records 12 successful runs, independent numerical checks, eight identical
 decoded PNGs, the large-file preflight correction and remaining limitations.
 

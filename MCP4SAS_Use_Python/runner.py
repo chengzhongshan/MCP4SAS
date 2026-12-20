@@ -10,7 +10,8 @@ from .transport import Backend
 
 def guard_printto(code):
     from .source_analysis import mask_noncode
-    if not re.search(r'\bproc\s+printto\b',mask_noncode(code),re.I):
+    # Masking can separate tokens (proc/**/printto), never introduce one.
+    if not re.search('printto',code,re.I) or not re.search(r'\bproc\s+printto\b',mask_noncode(code),re.I):
         return code
     return '%let syscc=0;\n'+code+'''\nproc printto; run;
 %macro _pipeline_check_printto;
