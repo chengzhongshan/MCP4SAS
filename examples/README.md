@@ -8,8 +8,10 @@ For additional generated examples that exercise the MCP HTTP transport,
 persistent sessions, and archive transfers, see [MCP HTTP examples](mcp_http_examples.md).
 
 These examples run through the same CLI runner used by the MCP server.
-The live checks use your configured SAS ODA credentials. The GTEx example
+The live checks use your configured SAS ODA credentials. The GTEx eQTL example
 also requires outbound HTTPS from SAS ODA to the public GTEx API.
+For [GTEx V8 boxplots by tissue and sex](../docs/GTEX_LARGE_DOWNLOAD_RECOVERY.md),
+prepare a small file for each gene on your computer and reuse it in SAS.
 
 ```bash
 SAS_ODA_AUTOLOAD_MACROS=0 \

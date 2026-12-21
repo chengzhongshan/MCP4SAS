@@ -125,7 +125,8 @@ Open `files/hello.csv` in the new `SAS_Output_PoC_*` folder. Replace
 `hello` with `forest` to draw a forest plot or `clustergram` to draw the
 heatmap above. For a single Windows COM run, try the
 [saved summary program](#run-sas-code-from-the-command-line) instead.
-[Browse more SAS examples](examples/README.md).
+You can also [plot GTEx gene expression by tissue and sex](docs/GTEX_LARGE_DOWNLOAD_RECOVERY.md)
+without downloading the full expression matrix, or [browse more SAS examples](examples/README.md).
 
 ## Supported SAS connections
 

@@ -1,40 +1,96 @@
-# GTEx boxplots after an abruptly terminated SAS ODA session
+# Plot GTEx V8 expression in SAS OnDemand
 
-The saved `SAS_Output_RandID979354/output.html.info.txt` contains the exact
-MAP3K19/R3HDM1 request with `UseGeneratedDsd=0`. Its terminal status records
-`sas_oda_remote_session_termination`, exit 74, and no definitive SAS runtime log.
-The macro bootstrap completed. A resource failure is plausible, but the log
-does not prove whether disk, memory, a service limit or another cause ended SAS.
-The failed large job was not resubmitted.
+Start with two genes, MAP3K19 and CXCR4. The [Perl helper](../tools/prepare_gtex_v8.pl)
+downloads a small expression file for each gene on your computer. The
+[SAS macro](../examples/sas_macros/Boxplots4GenesInGTExV8.sas) reads those files
+and draws two figures. You can rerun the plots without downloading any data again.
 
-## Why the original macro takes the expensive path
+If you already have expression values in a long SAS table, skip to the
+[cache-only example](#cache-only-alternative). If you have a local copy of the
+whole matrix, you can [extract the rows offline](#start-with-a-local-matrix).
 
-The original macro in the user's library:
+## 1. Prepare the gene files once
 
-- Treats `UseGeneratedDsd=0` as a request to build the dataset. `PreviousDsd=tgt`
-  is only used for cached plotting when `UseGeneratedDsd=1`.
-- Checks for `GTEx.exp_all`; if it is absent, invokes the UCSC importer on
-  `https://cells.ucsc.edu/gtex8/exprMatrix.tsv.gz`.
-- Imports the whole matrix before selecting the two genes. The importer defaults
-  to up to one million selected columns and an extremely large record length.
-  Putting the file in WORK does not remove all resource limits.
-- Uses an outer condition that can rebuild from `exp_all` even when cached
-  plotting was requested, modifies the selected previous dataset in place, and
-  contains `%sysfunc(exists(...))` where SAS's dataset function is `exist`.
+Open a Bash or Cygwin terminal in the MCP4SAS folder. The helper uses curl and
+Perl with `JSON::PP`, `Compress::Zlib` and `IO::Compress::Gzip`. For automatic
+upload, [configure SAS OnDemand](../README.md) and create the folder
+`data/GTEx_V8` under your SAS home directory in SAS Studio first.
 
-A LIBNAME assignment made in SAS Studio is not automatically an assignment in a
-new SASPy/ODA connection. Explicitly assign `GTEx` to the folder containing the
-prepared table in the same submission. Do not assume an old Studio libref exists.
+Replace `YOUR_ACCOUNT` with the name in your SAS home path. Use a fresh local
+output folder. Both the upload and the plots use the ODA profile.
+
+```bash
+perl tools/prepare_gtex_v8.pl --genes "MAP3K19 CXCR4" \
+  --out SAS_Output_GTEx_pair --check-portal \
+  --mcp4sas . --oda-dir "/home/YOUR_ACCOUNT/data/GTEx_V8"
+```
+
+For manual upload, omit the last line and the preceding backslash. Upload
+`gtex8_MAP3K19.tsv.gz` and `gtex8_CXCR4.tsv.gz` to the same SAS folder without
+extracting them. Keep upload logs local because they can contain your account path.
+
+The helper reads the [UCSC GTEx V8](https://cells.ucsc.edu/?ds=gtex8) index and
+sample metadata, then requests just the byte ranges for your genes. It rejects a
+full-file response, an incomplete row or duplicated sample IDs. The optional
+`--check-portal` check compares sorted TPM values within each tissue against
+the [GTEx Portal](https://gtexportal.org/api/v2/expression/geneExpression?gencodeId=ENSG00000176601.12&datasetId=gtex_v8),
+allowing for rounding. Sample IDs come from UCSC. The Portal check verifies
+distributions only.
+
+## 2. Open both plots
+
+Run this command from the same terminal. It sends the macro definition and
+[example program](../examples/gtex_v8_boxplots.sas) together, so no personal
+macro library is required. If you used a different SAS folder, edit the
+`libname` in the example first.
+
+```bash
+cat examples/sas_macros/Boxplots4GenesInGTExV8.sas examples/gtex_v8_boxplots.sas |
+  perl run_sas_codes_or_files_in_ODA.pl --saspy-cfgname oda \
+    --oda-macro-loading none --open-html --code -
+```
+
+In SAS Studio, submit the macro definition followed by the example in the same
+session. The HTML report shows expression across 54 tissues, then Lung and
+Testis grouped by sex. Female boxes are coral and male boxes are blue.
+When both groups are present, female boxes appear on the left. Testis contains
+only male samples here. The final table should show 17,382 samples per gene,
+zero missing expression values and zero difference from `log2(TPM + 1)`.
+
+## 3. Reuse the data
+
+| Goal | UseGeneratedDsd | Lib4PreviousDsd | PreviousDsd |
+| --- | --- | --- | --- |
+| Read the prepared files in a new session | 0 | GTEx | Ignored |
+| Change the filter or grouping in the same session | 1 | WORK | tgt |
+| Plot from a previously saved long table | 1 | GTEx | Name of your saved table |
+
+Mode 0 creates `WORK.TGT` for reuse and writes the rows shown in the figure
+to the WORK table named by `dsdout`. Mode 1 preserves the existing expression
+scale. Give each plot its own output name. The macro stops if a WORK output
+exists unless you choose `replace=1`. It never updates a permanent SAS table.
+
+To add R3HDM1 and LCT, rerun step 1 with just those names and a new local
+folder. Existing gene files are protected. Change the example's `%let genes=`
+line to `%let genes=MAP3K19 CXCR4 R3HDM1 LCT;`. For four panels, try
+`boxplot_width=1200, boxplot_height=1500`. The first gene sets the tissue
+order by descending mean log expression. Each panel has its own vertical scale.
+
+If SAS ends during a full matrix import, inspect the saved log and
+`output.run.status.json`. A terminated session alone cannot identify the
+resource limit. The commands above avoid the full import. If a compact file
+is missing, the macro can use an existing wide `EXP_ALL` or `TARGET_GENES`
+table with `HEADERS` and `UMAP`, or it reports the missing genes. It never
+starts a network download from SAS.
 
 ## Cache-only alternative
 
 `examples/sas_macros/Boxplots4GenesInGTExV8_Cached.sas` defines
-`%Boxplots4GenesInGTExV8_Cached` without modifying the user's original local or
-online macro. It requires a prepared long table with:
+`%Boxplots4GenesInGTExV8_Cached` for an existing long table. It needs the following columns.
 
-- `rownames`: gene symbol, or an identifier ending in `|SYMBOL`;
-- numeric `exp`: expression already transformed as intended for plotting;
-- `cluster`; and
+- `rownames` with a gene symbol, or an identifier ending in `|SYMBOL`
+- numeric `exp` with expression already transformed as intended for plotting
+- `cluster`
 - `sex` for `bysex=1`, or `Tissue` otherwise.
 
 It filters the requested genes, checks each is present after optional WHERE
@@ -44,7 +100,7 @@ expression scale and the cache. Missing input, invalid columns and requests with
 download path. Existing outputs require explicit `replace=1`, and the output
 member name must differ from the source cache member.
 
-From the MCP4SAS checkout in Cygwin, set the real prepared-data folder below:
+Replace the example path with your prepared data folder.
 
 ```bash
 {
@@ -63,14 +119,13 @@ libname GTEx '/home/YOUR_ACCOUNT/PREPARED_DATA_FOLDER';
   boxplot_height=1000
 );
 SAS
-} | perl run_sas_codes_or_files_in_ODA.pl --code -
+} | perl run_sas_codes_or_files_in_ODA.pl --saspy-cfgname oda --oda-macro-loading none --open-html --code -
 ```
 
-## If a prepared cache is unavailable
+## Start with a local matrix
 
-Prepare a gene subset on the local computer before importing into SAS. The Perl
-utility streams an existing local UCSC-style tab-delimited matrix or gzip file
-and retains its sample header and every matching gene row:
+If you already have a UCSC-style matrix, extract the header and matching
+rows in one pass.
 
 ```bash
 perl tools/subset_gtex_expression.pl \
@@ -79,33 +134,22 @@ perl tools/subset_gtex_expression.pl \
   --output gtex_two_genes.tsv
 ```
 
-It never overwrites the input or an existing output. Missing genes, ragged selected
-rows and corrupt/truncated gzip files fail before the output is published. Only
-one matrix row is held at a time. This utility does not download the full file
-or construct sex/cluster metadata. Import the small subset and join matching
-sample annotations to create the long cache before calling the cache-only plot.
-It deliberately does not guess missing phenotype information.
-
-For the original macro, a minimal repair is to prioritize `UseGeneratedDsd=1`,
-validate the prepared dataset before starting work, replace `exists` with `exist`,
-filter into a separate WORK table, and require explicit opt-in before any full
-matrix download. Increasing MCP's timeout alone does not bound matrix resource
-use or recover an abruptly terminated SAS session.
+This produces a wide TSV. Join the sample annotations and reshape it into a
+long table before using the cache-only example. The wide TSV and the per-gene
+gzip files have different layouts.
 
 ## Verification
 
-`tests/test_gtex_expression_subset.pl` passed 12 offline assertions for plain/gzip
-input, exact expression preservation, missing genes, existing output, ragged rows
-and truncation. `tests/test_live_gtex_cache_only.pl --live` passed three isolated
-SAS ODA cases: a 24-row synthetic source produced the correct 16-row two-gene
-output while preserving the source, missing-cache refusal, and rebuild refusal.
-The passing live run is retained in the ignored `SAS_Output_gtex_cache_*` folder
-named by `SAS_Output_resume_20261103/gtex_live.tap`.
+Run the Perl checks without a network connection or SAS account.
 
-Development exposed a FINDW detail: its `T` modifier trims the delimiter argument
-as well as the search strings, so a space-only delimiter becomes empty. The final
-macro strips the gene token and uses only `I` for case-insensitive matching. See
-the [SAS FINDW documentation](https://support.sas.com/documentation/cdl/en/lefunctionsref/63354/HTML/default/p16rdsa30vmm43n1ej4936nwa01t.htm).
-Earlier failed prototypes remain local for diagnosis and are not counted as
-passing evidence. No large expression matrix or original user dataset was used
-in these tests.
+```bash
+perl tests/gtex/test_prepare.pl
+perl tests/test_gtex_expression_subset.pl
+```
+
+A live SAS OnDemand check used MAP3K19, CXCR4, R3HDM1 and LCT. The four
+indexed expression rows totaled 193,143 compressed bytes, in addition to
+the index, sample metadata and Portal responses. All 69,528 measurements
+matched the expected transformation. Using only the four compact files
+produced the same four-gene plot and both sex-grouped plots as using the
+additional SAS sample table.
