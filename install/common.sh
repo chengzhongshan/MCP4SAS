@@ -309,6 +309,12 @@ install_perl_deps() {
   elif ! command_exists cpanm; then
     use_bootstrap_cpanm=1
   fi
+  if command_exists uname && [ "$(uname -s)" = Darwin ]; then
+    # Apple's Perl LWP may have no CA store even when curl can verify HTTPS
+    # using the system trust configuration. Keep certificate verification on
+    # and use curl for CPAN downloads rather than LWP or wget.
+    install_options+=(--no-lwp --no-wget --curl --verbose)
+  fi
   if [ "$use_bootstrap_cpanm" -eq 1 ]; then
     curl -fsSL https://cpanmin.us -o "${MCP4SAS_ROOT}/local/cpanm"
     chmod +x "${MCP4SAS_ROOT}/local/cpanm"

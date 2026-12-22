@@ -69,6 +69,12 @@ printf '%s\n' 'test certificate' > "$MCP4SAS_CA_BUNDLE"
 run_case CYGWIN_NT-10.0
 while IFS= read -r value; do assert test "$value" = "$MCP4SAS_CA_BUNDLE"; done < "$MCP4SAS_TEST_ENV_LOG"
 unset MCP4SAS_CA_BUNDLE CURL_CA_BUNDLE SSL_CERT_FILE GIT_SSL_CAINFO
+run_case Darwin
+assert test "${args[7]}" = --no-lwp
+assert test "${args[8]}" = --no-wget
+assert test "${args[9]}" = --curl
+assert test "${args[10]}" = --verbose
+assert test "$CPANM" = "$fixture/bin/cpanm"
 run_case Linux
 assert test "${#args[@]}" = 7
 assert test "$CPANM" = "$fixture/bin/cpanm"
